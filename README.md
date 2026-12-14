@@ -12,6 +12,10 @@
 	<a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
+## 在线演示
+
+[FlowMind 在线演示](https://flowmind.dpdns.org/)提供流程设计器和审批工作台预览。可直接浏览示例，登录后可体验流程设计、发布和审批。
+
 ## 项目简介
 
 FlowMind 是一款**智能流程审批系统**，集成 AI 能力实现智能意图识别、流程自动生成和审批意见智能推荐。系统采用微服务架构，包含三个主要子项目：
