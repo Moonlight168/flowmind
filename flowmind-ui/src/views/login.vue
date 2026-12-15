@@ -69,7 +69,7 @@ import { getCodeImg } from "@/api/login"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
-import { loginDestination } from '@/utils/formDemo'
+import { loginDestination } from '@/utils/designDemo'
 
 const title = import.meta.env.VITE_APP_TITLE
 const userStore = useUserStore()
@@ -185,6 +185,7 @@ if (!prefillDemo) getCookie()
   border-radius: 6px;
   background: #ffffff;
   width: 400px;
+  max-width: calc(100vw - 32px);
   padding: 25px 25px 5px 25px;
   z-index: 1;
   .el-input {

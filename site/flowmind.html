@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FlowMind 将自然语言描述转为可编辑的表单与审批流程。在线体验流程设计、发布和审批。">
+  <title>FlowMind · 智能流程审批</title>
+  <link rel="stylesheet" href="./flowmind.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./" aria-label="FlowMind 首页"><span class="mark" aria-hidden="true">F</span>FlowMind</a>
+    <nav aria-label="主导航">
+      <a href="#workflow">如何运作</a>
+      <a class="outline" href="/login">登录系统 <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <p class="kicker">AI 流程设计与审批</p>
+        <h1>描述审批规则，<br>生成<span>可执行的流程</span></h1>
+        <p class="lead">用自然语言描述审批人、流转条件和表单字段。FlowMind 生成可编辑的流程图与表单，确认后即可发布和发起审批。</p>
+        <div class="actions">
+          <a class="primary" href="/login">进入审批系统 <span aria-hidden="true">→</span></a>
+          <a class="outline" href="#workflow">查看演示</a>
+        </div>
+        <p class="note">在线系统需要账号。下方示例可直接查看。</p>
+      </div>
+      <figure class="product">
+        <figcaption><span class="dot"></span> FlowMind 工作台</figcaption>
+        <img src="./assets/ui-workbench.png" alt="FlowMind 审批工作台截图" fetchpriority="high">
+      </figure>
+    </section>
+    <section class="workflow" id="workflow">
+      <div class="wrap">
+        <p class="kicker">以请假审批为例</p>
+        <h2>从需求到发布</h2>
+        <ol class="steps">
+          <li><h3>描述需求</h3><p>「请假不超过三天由直属主管审批，超过三天再交人事复核。表单需要请假类型、起止时间和事由。」</p></li>
+          <li><h3>预览并调整</h3><p>检查生成的表单字段、条件分支和审批人，在设计器里修改后保存草稿。</p></li>
+          <li><h3>发布并跟踪</h3><p>发布后发起请假申请，在工作台跟踪待办、审批进度和历史记录。</p></li>
+        </ol>
+        <figure class="product example">
+          <figcaption><span class="dot"></span> 流程设计器</figcaption>
+          <img src="./assets/ui-designer.png" alt="FlowMind 可视化流程设计器截图" loading="lazy">
+        </figure>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot"><span>FlowMind</span><span>Vue 3 · Spring Cloud · Flowable · LangGraph</span><a href="/login">进入系统 ↗</a></footer>
+</body>
+</html>

@@ -224,4 +224,38 @@ let message = computed(() => {
     }
   }
 }
+
+@media (max-width: 992px) {
+  .wscn-http404-container {
+    position: static;
+    transform: none;
+    padding: 40px 16px;
+  }
+
+  .wscn-http404 {
+    width: 100%;
+    padding: 0;
+
+    .pic-404 {
+      float: none;
+      width: 100%;
+
+      &__child {
+        display: none;
+      }
+    }
+
+    .bullshit {
+      float: none;
+      width: 100%;
+      padding: 20px 0 0;
+      text-align: center;
+
+      &__return-home {
+        float: none;
+        margin: 0 auto;
+      }
+    }
+  }
+}
 </style>

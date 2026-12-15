@@ -35,6 +35,16 @@ public class TokenController
     @Autowired
     private SysLoginService sysLoginService;
 
+    @PostMapping("demo")
+    public R<?> demo()
+    {
+        if (!Boolean.parseBoolean(System.getenv("FLOWMIND_DEMO_ENABLED")))
+        {
+            return R.fail("演示环境未启用");
+        }
+        return R.ok(tokenService.createToken(sysLoginService.demoLogin()));
+    }
+
     @PostMapping("login")
     public R<?> login(@RequestBody LoginBody form)
     {

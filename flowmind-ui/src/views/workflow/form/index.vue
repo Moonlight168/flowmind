@@ -52,6 +52,7 @@
     <!-- 流程表单设计器对话框 -->
     <el-dialog
       v-model="designer.visible"
+      class="fm-form-dialog"
       fullscreen
       :before-close="beforeCloseDesigner"
       @opened="handleDesignerOpened"
@@ -62,20 +63,28 @@
           <span class="designer-dialog-title">{{ designer.title }}</span>
         </div>
       </template>
-      <div id="form-designer" class="ai-designer-wrap">
+      <div
+        id="form-designer"
+        class="ai-designer-wrap"
+        :class="{ 'is-widgets-open': mobileWidgetsOpen, 'is-settings-open': mobileSettingsOpen }"
+      >
+        <div class="ai-designer-actions" :style="actionsStyle">
+          <div class="ai-designer-mobile-toggles" aria-label="表单面板">
+            <el-button size="small" :aria-pressed="mobileWidgetsOpen" @click="toggleMobileWidgets">组件</el-button>
+            <el-button size="small" :aria-pressed="mobileSettingsOpen" @click="toggleMobileSettings">属性</el-button>
+          </div>
+          <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
+          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
+        </div>
         <v-form-designer
           ref="vfDesignerRef"
+          class="fm-vform-designer"
           :resetFormJson="true"
           :designer-config="designerConfig"
           v-if="designer.visible"
           :global-dsv="{}"
         >
         </v-form-designer>
-        <!-- 与 vform3 工具栏（PC/Pad/H5）同一行，位置由脚本按该行实际几何算 -->
-        <div class="ai-designer-actions" :style="actionsStyle">
-          <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
-          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
-        </div>
         <div v-if="aiDesigning" class="ai-design-mask">
           <div class="ai-design-mask-spinner"></div>
           <div class="ai-design-mask-text">{{ aiDesignProgress || 'AI 正在生成…' }}</div>
@@ -102,7 +111,7 @@
 
     <!-- 预览表单对话框 -->
     <el-dialog :title="render.title" v-model="render.visible" width="60%" append-to-body>
-      <v-form-render :form-json="{}" :form-data="{}" ref="vfRenderRef" />
+      <v-form-render class="fm-form-render" :form-json="{}" :form-data="{}" ref="vfRenderRef" />
     </el-dialog>
 
     <!-- 添加或修改流程表单对话框 -->
@@ -131,7 +140,7 @@ import AiChatWindow from "@/components/AiChatWindow/index.vue";
 import useUserStore from "@/store/modules/user";
 import { watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { FORM_DEMO_PROMPT, isFormDemo } from '@/utils/formDemo';
+import { FORM_DEMO_PROMPT, isFormDemo } from '@/utils/designDemo';
 import { checkPermi } from '@/utils/permission';
 
 const { proxy } = getCurrentInstance();
@@ -156,6 +165,17 @@ const designerConfig = reactive({
   toolbarMaxWidth: 800,
   formTemplates: false,
 })
+// 手机端设计器左右面板（组件/属性）默认收起，避免两条固定宽面板把小屏画布挤没
+const mobileWidgetsOpen = ref(false);
+const mobileSettingsOpen = ref(false);
+const toggleMobileWidgets = () => {
+  mobileWidgetsOpen.value = !mobileWidgetsOpen.value;
+  if (mobileWidgetsOpen.value) mobileSettingsOpen.value = false;
+};
+const toggleMobileSettings = () => {
+  mobileSettingsOpen.value = !mobileSettingsOpen.value;
+  if (mobileSettingsOpen.value) mobileWidgetsOpen.value = false;
+};
 const designer = reactive({
   visible: false,
   title: ''
@@ -401,6 +421,10 @@ const onAiProgress = (msg) => {
  *  水平右边界取 `.toolbar-container` 的右边缘。 */
 const actionsStyle = ref({});
 const positionDesignerActions = () => {
+  if (window.matchMedia('(max-width: 992px)').matches) {
+    actionsStyle.value = {};
+    return;
+  }
   const wrap = document.getElementById('form-designer');
   const row = wrap?.querySelector('.left-toolbar');
   const container = wrap?.querySelector('.toolbar-container');
@@ -418,6 +442,8 @@ const positionDesignerActions = () => {
 /** 表单设计器打开后 */
 const handleDesignerOpened = () => {
   // Dialog 完全打开后的回调，确保 DOM 已渲染
+  mobileWidgetsOpen.value = false;
+  mobileSettingsOpen.value = false;
   nextTick(positionDesignerActions);
   window.addEventListener('resize', positionDesignerActions);
   if (demoSession.value) {
@@ -429,6 +455,8 @@ const handleDesignerOpened = () => {
 /** 表单设计器关闭后 */
 const handleDesignerClosed = () => {
   window.removeEventListener('resize', positionDesignerActions);
+  mobileWidgetsOpen.value = false;
+  mobileSettingsOpen.value = false;
   initialPrompt.value = '';
   demoSession.value = null;
 };

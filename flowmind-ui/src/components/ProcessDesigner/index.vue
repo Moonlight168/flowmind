@@ -3,6 +3,7 @@
     <my-process-designer
       v-model="xmlString"
       v-bind="controlForm"
+      :show-save="showSave"
       keyboard
       ref="processDesigner"
       :events="[
@@ -21,7 +22,17 @@
         <slot name="custom-buttons" v-bind="controlForm"></slot>
       </template>
     </my-process-designer>
-    <my-process-penal :bpmn-modeler="modeler" :prefix="controlForm.prefix" class="process-panel" />
+    <my-process-penal
+      :bpmn-modeler="modeler"
+      :prefix="controlForm.prefix"
+      class="process-panel"
+      :class="{ 'is-open': panelOpen }"
+    />
+
+    <!-- 手机端属性面板开关：桌面端由样式隐藏 -->
+    <button type="button" class="process-panel-toggle" :aria-expanded="panelOpen" @click="panelOpen = !panelOpen">
+      {{ panelOpen ? '收起属性' : '属性' }}
+    </button>
 
     <!-- demo config -->
 <!--    <div class="demo-control-bar">-->
@@ -90,6 +101,10 @@ export default {
     designerForm: {
       type: Object,
       required: true
+    },
+    showSave: {
+      type: Boolean,
+      default: true
     }
   },
   components: {
@@ -101,6 +116,8 @@ export default {
       height: 'calc(100vh - 200px)',
       xmlString: this.bpmnXml,
       modeler: null,
+      // 手机端属性面板默认收起，避免挤掉画布
+      panelOpen: false,
       controlDrawerVisible: false,
       infoTipVisible: false,
       pageMode: false,

@@ -13,16 +13,16 @@
         :key="draft.draftId"
         class="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow"
       >
-        <div class="flex items-start justify-between">
-          <div class="flex-1">
-            <h4 class="font-medium text-gray-900 mb-1">{{ draft.processName }}</h4>
-            <p class="text-sm text-gray-500 mb-2">{{ draft.description }}</p>
-            <div class="flex items-center gap-4 text-xs text-gray-400">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0 flex-1">
+            <h4 class="font-medium text-gray-900 mb-1 break-words">{{ draft.processName }}</h4>
+            <p v-if="draft.description" class="text-sm text-gray-500 mb-2 break-words">{{ draft.description }}</p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-400">
               <span>{{ formatDate(draft.createTime) }}</span>
               <span>{{ formatDate(draft.updateTime) }}</span>
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-shrink-0 items-center gap-2">
             <el-button 
               type="primary" 
               size="small"

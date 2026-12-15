@@ -5,7 +5,7 @@ import { designStream, rollbackDesignState } from '@/api/workflow/design'
 import { addForm } from '@/api/workflow/form'
 import { activeAiWindow } from '@/utils/aiWindow'
 import useUserStore from '@/store/modules/user'
-import { FORM_DEMO_PROMPT } from '@/utils/formDemo'
+import { FORM_DEMO_PROMPT } from '@/utils/designDemo'
 
 vi.mock('@/store/modules/user', async () => {
   const { reactive } = await import('vue')
@@ -100,17 +100,21 @@ describe('AI 设计窗口应用预览', () => {
     expect(JSON.parse(localStorage.getItem(sessions[0])!).messages.some((m: any) => m.role === 'user')).toBe(false)
     wrapper.unmount()
   })
-  it('重复点击仅创建一次并绑定创建接口返回的表单 ID', async () => {
+  it('重复点击仅创建一次，绑定表单并应用变更后关闭窗口', async () => {
     const { wrapper, resolve } = await openPreview()
     const button = wrapper.findAll('.change-preview__actions button')[1]
     await button.trigger('click')
     await button.trigger('click')
     await flushPromises()
     expect(addForm).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
     resolve({ code: 200, data: { formId: 99 } })
     await flushPromises()
     expect(wrapper.emitted('fill')).toHaveLength(1)
     expect((wrapper.emitted('fill')![0][0] as any).nodes[0].form_key).toBe('key_99')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    await wrapper.setProps({ modelValue: false })
+    expect(wrapper.emitted('discard')).toBeUndefined()
     wrapper.unmount()
   })
 

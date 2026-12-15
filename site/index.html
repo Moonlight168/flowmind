@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FlowMind · 黄锦锋</title>
+<meta name="description" content="黄锦锋的个人作品站：FlowMind 是基于 RuoYi-Cloud + Flowable 的开源智能流程审批系统，支持用自然语言生成流程、表单与分类，采用 Vue 3、Spring Cloud 与 FastAPI + LangGraph 微服务架构。" />
+<meta name="author" content="黄锦锋" />
+<meta property="og:title" content="FlowMind · 黄锦锋" />
+<meta property="og:description" content="黄锦锋的个人作品站：FlowMind 开源智能流程审批系统，以及 OTC-Agent、OISG 等 AI 应用项目。" />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="https://ggbond-dev.traesite.cn/assets/ui-workbench.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236d8cff'/%3E%3Cpath d='M18 44V20h8l6 10 6-10h8v24h-7V31l-5 9h-4l-5-9v13z' fill='%23fff'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #f7f9fc;
+    --bg-soft: #ffffff;
+    --surface: #ffffff;
+    --panel: #ffffff;
+    --panel-strong: #ffffff;
+    --border: #e6ebf3;
+    --border-strong: #d3dcec;
+    --text: #1f2937;
+    --muted: #5b6779;
+    --accent: #3f6fe4;
+    --accent-soft: #eef3fe;
+    --accent-ink: #2f5bc7;
+    --accent-2: #0f766e;
+    --code-bg: #f5f7fb;
+    --code-text: #334155;
+    --code-cmd: #0f766e;
+    --code-comment: #8b95a7;
+    --code-flag: #1d4ed8;
+    --shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.06);
+    --shadow-hover: 0 1px 2px rgba(16, 24, 40, 0.05), 0 12px 28px rgba(16, 24, 40, 0.09);
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --max-width: 1180px;
+  }
+
+  /* 对比度：#1f2937 / #f7f9fc ≈ 13.9:1；#5b6779 / #f7f9fc ≈ 5.4:1，均 ≥ 4.5:1 */
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  a { color: inherit; text-decoration: none; }
+  img { display: block; max-width: 100%; }
+
+  .page-glow {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 12% -8%, rgba(63, 111, 228, 0.10), transparent 62%),
+      radial-gradient(760px 460px at 92% 2%, rgba(15, 118, 110, 0.06), transparent 60%),
+      radial-gradient(900px 700px at 50% 108%, rgba(63, 111, 228, 0.05), transparent 65%);
+  }
+
+  .container {
+    width: 100%;
+    max-width: var(--max-width);
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ---------- nav ---------- */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(18px);
+    background: rgba(247, 249, 252, 0.85);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    height: 68px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.2px;
+  }
+
+  .brand-text { display: flex; flex-direction: column; line-height: 1.3; }
+
+  .brand-sub {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.2px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(140deg, #3f6fe4, #2f5bc7);
+    box-shadow: 0 6px 16px rgba(63, 111, 228, 0.28);
+    font-size: 17px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .nav-links a { transition: color 0.2s ease; }
+  .nav-links a:hover { color: var(--text); }
+
+  .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    white-space: nowrap;
+  }
+
+  .btn:hover { transform: translateY(-1px); }
+
+  .btn-ghost {
+    border-color: var(--border);
+    color: var(--text);
+    background: var(--surface);
+  }
+
+  .btn-ghost:hover { background: var(--accent-soft); border-color: var(--border-strong); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(63, 111, 228, 0.24);
+  }
+
+  /* ---------- hero ---------- */
+  .hero {
+    padding: 92px 0 48px;
+    text-align: center;
+    position: relative;
+    background: linear-gradient(180deg, #f2f6fd 0%, #f7f9fc 100%);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 14px 6px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .pill-tag {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.4px;
+  }
+
+  .hero h1 {
+    margin: 26px auto 0;
+    font-size: clamp(34px, 5.6vw, 62px);
+    line-height: 1.16;
+    letter-spacing: -1.2px;
+    font-weight: 800;
+    max-width: 900px;
+  }
+
+  .grad {
+    background: linear-gradient(96deg, #2f5bc7 0%, #3f6fe4 45%, #0f766e 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero-sub {
+    margin: 22px auto 0;
+    max-width: 720px;
+    color: var(--muted);
+    font-size: clamp(15px, 1.6vw, 18px);
+  }
+
+  .hero-author {
+    margin: 18px 0 0;
+    font-size: 14.5px;
+    letter-spacing: 0.4px;
+    color: var(--text);
+  }
+
+  .hero-contact {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 22px 0 0;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .hero-contact a { transition: color 0.2s ease; }
+  .hero-contact a:hover { color: var(--text); }
+
+  .hero-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 34px;
+  }
+
+  .hero-stats {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0;
+    margin: 46px auto 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-soft);
+    max-width: 760px;
+    overflow: hidden;
+  }
+
+  .stat {
+    flex: 1 1 0;
+    min-width: 160px;
+    padding: 18px 12px;
+    border-right: 1px solid var(--border);
+  }
+
+  .stat:last-child { border-right: none; }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+
+  .stat-label {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .hero-shot {
+    position: relative;
+    margin: 64px auto 0;
+    max-width: 1000px;
+  }
+
+  .hero-shot::before {
+    content: "";
+    position: absolute;
+    inset: -8% -6% -18%;
+    background: radial-gradient(closest-side, rgba(63, 111, 228, 0.12), transparent 72%);
+    filter: blur(30px);
+    z-index: -1;
+  }
+
+  .hero-shot img {
+    width: 100%;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 48px rgba(16, 24, 40, 0.10);
+  }
+
+  /* ---------- sections ---------- */
+  section { padding: 84px 0; }
+
+  .section-head { max-width: 680px; margin-bottom: 42px; }
+
+  .eyebrow {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent-2);
+  }
+
+  .section-head h2 {
+    margin: 12px 0 0;
+    font-size: clamp(26px, 3.4vw, 38px);
+    line-height: 1.24;
+    letter-spacing: -0.6px;
+    font-weight: 750;
+  }
+
+  .section-head p {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 15.5px;
+  }
+
+  .grid { display: grid; gap: 18px; }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 26px 24px;
+    box-shadow: var(--shadow-soft);
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+
+  .card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-hover);
+  }
+
+  .card-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    border: 1px solid #dbe6fb;
+    margin-bottom: 16px;
+  }
+
+  .card-icon svg { width: 21px; height: 21px; stroke: var(--accent-ink); fill: none; stroke-width: 1.7; }
+
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 680;
+  }
+
+  .card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14.2px;
+    line-height: 1.75;
+  }
+
+  .project-card .chips { margin-top: 16px; }
+
+  /* ---------- AI flow steps ---------- */
+  .steps { display: grid; gap: 22px; }
+
+  .step {
+    display: grid;
+    grid-template-columns: 1.02fr 1fr;
+    gap: 34px;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 30px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .step:nth-child(even) .step-media { order: 2; }
+
+  .step-index {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    color: var(--accent-2);
+    text-transform: uppercase;
+  }
+
+  .step-index span {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    background: rgba(15, 118, 110, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.22);
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .step h3 {
+    margin: 14px 0 10px;
+    font-size: 22px;
+    letter-spacing: -0.3px;
+    font-weight: 720;
+  }
+
+  .step p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14.5px;
+  }
+
+  .step-media img {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(16, 24, 40, 0.08);
+  }
+
+  /* ---------- architecture ---------- */
+  .arch-media {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    padding: 20px;
+    margin-bottom: 22px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .service-card .port {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 3px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border: 1px solid #dbe6fb;
+  }
+
+  .role {
+    font-size: 12px;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  /* ---------- stack ---------- */
+  .stack-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+
+  .stack-card h4 {
+    margin: 0 0 16px;
+    font-size: 15px;
+    font-weight: 680;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-2);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .chip {
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 12.8px;
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+    border: 1px solid #dbe6fb;
+  }
+
+  /* ---------- gallery ---------- */
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .shot {
+    margin: 0;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-soft);
+    cursor: zoom-in;
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+
+  .shot:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); }
+
+  .shot img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .shot figcaption {
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* ---------- quick start ---------- */
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  .code-card {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: #eef2f8;
+  }
+
+  .code-title { font-size: 13.5px; font-weight: 600; }
+
+  .code-dots { display: flex; gap: 6px; }
+  .code-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #c6d0e0;
+    display: block;
+  }
+
+  pre {
+    margin: 0;
+    padding: 18px 18px 22px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.85;
+    color: var(--code-text);
+  }
+
+  .tok-cmd { color: var(--code-cmd); }
+  .tok-comment { color: var(--code-comment); }
+  .tok-flag { color: var(--code-flag); }
+
+  .quick-note {
+    margin-top: 14px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .quick-note code {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 12.5px;
+    color: #334155;
+    background: #edf1f8;
+    border: 1px solid var(--border);
+    padding: 1px 7px;
+    border-radius: 6px;
+  }
+
+  .checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+
+  .checklist li {
+    display: flex;
+    gap: 12px;
+    font-size: 14.2px;
+    color: var(--text);
+  }
+
+  .checklist li::before {
+    content: "";
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 12px no-repeat,
+      rgba(15, 118, 110, 0.08);
+    border: 1px solid rgba(15, 118, 110, 0.28);
+  }
+
+  /* ---------- repo cta ---------- */
+  .repo-panel {
+    border: 1px solid #d7e3fb;
+    background:
+      radial-gradient(600px 260px at 8% 0%, rgba(63, 111, 228, 0.10), transparent 70%),
+      linear-gradient(160deg, #ffffff, #f4f8ff);
+    border-radius: var(--radius-lg);
+    padding: 44px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+    flex-wrap: wrap;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .repo-panel h2 {
+    margin: 0 0 8px;
+    font-size: clamp(22px, 3vw, 30px);
+    letter-spacing: -0.4px;
+  }
+
+  .repo-panel p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  .repo-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+  /* ---------- footer ---------- */
+  footer {
+    border-top: 1px solid var(--border);
+    background: #f2f5fa;
+    padding: 34px 0 46px;
+    color: var(--muted);
+    font-size: 13.5px;
+  }
+
+  .footer-inner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .footer-links { display: flex; gap: 22px; }
+  .footer-links a:hover { color: var(--text); }
+
+  .footer-meta { margin: 0 0 12px; }
+
+  /* ---------- lightbox ---------- */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 4vh 4vw;
+    background: rgba(51, 65, 85, 0.92);
+    backdrop-filter: blur(8px);
+    cursor: zoom-out;
+  }
+
+  .lightbox.open { display: flex; }
+
+  .lightbox img {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35);
+  }
+
+  /* ---------- reveal ---------- */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .btn:hover, .card:hover, .shot:hover { transform: none; }
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1080px) {
+    .nav-links { gap: 18px; font-size: 13.5px; }
+  }
+
+  @media (max-width: 960px) {
+    .nav-links { display: none; }
+  }
+
+  @media (max-width: 980px) {
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .quick-grid { grid-template-columns: 1fr; }
+    .step { grid-template-columns: 1fr; gap: 22px; }
+    .step:nth-child(even) .step-media { order: 0; }
+  }
+
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+    .brand-sub { display: none; }
+    .hero { padding: 64px 0 20px; }
+    section { padding: 64px 0; }
+    .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .gallery { grid-template-columns: 1fr; }
+    .repo-panel { padding: 32px 24px; }
+    .stat { border-right: none; border-bottom: 1px solid var(--border); }
+    .stat:last-child { border-bottom: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page-glow" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark">F</span>
+      <span class="brand-text">
+        FlowMind
+        <span class="brand-sub">黄锦锋 · Java 后端 / 全栈 / AI 应用</span>
+      </span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="#about">关于我</a>
+      <a href="#features">核心特性</a>
+      <a href="#ai">AI 设计闭环</a>
+      <a href="#architecture">系统架构</a>
+      <a href="#gallery">产品界面</a>
+      <a href="#stack">技术栈</a>
+      <a href="#projects">更多项目</a>
+      <a href="#quickstart">快速开始</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-ghost" href="https://gitee.com/wish168/flowmind" target="_blank" rel="noopener">Gitee</a>
+      <a class="btn btn-primary" href="https://github.com/Moonlight168/flowmind" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="container">
+      <div class="pill">
+        <span class="pill-tag">开源</span>
+        RuoYi-Cloud + Flowable 扩展 · MIT License
+      </div>
+      <p class="hero-author">黄锦锋 · Java 后端 / 全栈 / AI 应用</p>
+      <h1>用一句话，<span class="grad">生成整套审批流程</span></h1>
+      <p class="hero-sub">
+        FlowMind 是智能流程审批系统。自然语言描述业务需求，AI 自动生成流程分类、BPMN 2.0 流程与业务表单，
+        再由可视化设计器继续调整，最终在 Flowable 引擎中执行审批。
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#quickstart">开始使用</a>
+        <a class="btn btn-ghost" href="https://github.com/Moonlight168/flowmind" target="_blank" rel="noopener">查看源码</a>
+      </div>
+      <p class="hero-contact">
+        <a href="https://github.com/Moonlight168" target="_blank" rel="noopener">GitHub</a>
+        <span>·</span>
+        <a href="mailto:hjf0893@163.com">hjf0893@163.com</a>
+      </p>
+      <div class="hero-stats">
+        <div class="stat">
+          <div class="stat-value">3 个子项目</div>
+          <div class="stat-label">前端 · Java 微服务 · AI 服务</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">ReAct Agent</div>
+          <div class="stat-label">多轮追问 · 工具调用 · 结果校验</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">MIT 协议</div>
+          <div class="stat-label">自由使用 · 二次开发</div>
+        </div>
+      </div>
+      <div class="hero-shot reveal">
+        <img src="assets/demo-flow.png" alt="FlowMind AI 流程设计界面" />
+      </div>
+    </div>
+  </section>
+
+  <section id="about">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">About Me</div>
+        <h2>关于我</h2>
+        <p>求职方向是 Java 后端 / 全栈 / AI 应用，下面是目前的主要经历与积累。</p>
+      </div>
+      <div class="grid grid-2">
+        <article class="card reveal">
+          <h3>企业级 Java 全栈开发实习</h3>
+          <p>6 个月企业级 Java 全栈开发实习，参与券商核心业务系统中保证金管理与履约保障计算模块的开发与联调，前端基于 React + Umi + Ant Design。</p>
+        </article>
+        <article class="card reveal">
+          <h3>微服务全栈毕业设计</h3>
+          <p>独立完成基于 Spring Cloud Alibaba 微服务的全栈毕业设计，也就是本站介绍的 FlowMind，覆盖前端、Java 微服务与 Python AI 服务三层。</p>
+        </article>
+        <article class="card reveal">
+          <h3>LangGraph 智能体工程经验</h3>
+          <p>多阶段工作流编排、意图路由、链路追踪与回归评测，能把智能体从演示推进到可验证的工程实现。</p>
+        </article>
+        <article class="card reveal">
+          <h3>技术栈</h3>
+          <p>Java / Spring Boot / Spring Cloud / MyBatis / MySQL / Redis / React / Vue 3 / Python / FastAPI / LangGraph。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Core Features</div>
+        <h2>把「描述需求」变成「可用流程」</h2>
+        <p>从意图理解到设计落地，FlowMind 把重复的配置工作交给 AI，把最终决定权留给使用者。</p>
+      </div>
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><path d="M4 6h6v6H4zM14 12h6v6h-6z"/><path d="M10 9h4a2 2 0 0 1 2 2v1M8 12v3a2 2 0 0 0 2 2h1"/></svg>
+          </div>
+          <h3>自然语言生成流程</h3>
+          <p>描述业务场景，自动生成 BPMN 2.0 节点、网关、连线与画布布局，支持对真实节点做增量修改。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
+          </div>
+          <h3>智能表单设计</h3>
+          <p>根据描述生成 v-form-designer 表单，字段、校验规则与布局均可在可视化设计器中继续调整。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 8 0v-1a3 3 0 0 0 0-6V7a4 4 0 0 0-4-4z"/><path d="M12 7v10"/></svg>
+          </div>
+          <h3>ReAct 智能体</h3>
+          <p>推理、调用工具、主动追问、校验结果：多轮对话逐步收敛设计方案，缺什么信息就问什么。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4.4 3.4 7.3 8 8 4.6-.7 8-3.6 8-8V7l-8-4z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>真实数据绑定</h3>
+          <p>审批人、候选用户与候选角色全部取自后端真实数据，AI 不会编造不存在的用户 ID 或角色标识。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+          <h3>变更预览</h3>
+          <p>每次设计先展示结构化变更清单，确认后才写入设计器，降低误改风险，过程清晰可回溯。</p>
+        </article>
+        <article class="card reveal">
+          <div class="card-icon">
+            <svg viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V6a3 3 0 0 1 3-3h11a4 4 0 0 1 4 4z"/><path d="M8 9h8M8 13h5"/></svg>
+          </div>
+          <h3>全局 AI 助手</h3>
+          <p>对话历史自动保存与续聊，一键跳转到对应设计页面，让设计过程随时可继续。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="ai">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">AI Design Loop</div>
+        <h2>四步完成一次 AI 设计闭环</h2>
+        <p>分类、基本信息、表单、流程，每个环节都可以由 AI 协助生成，也可以随时接管手动编辑。</p>
+      </div>
+      <div class="steps">
+        <article class="step reveal">
+          <div class="step-media"><img src="assets/demo-category.png" alt="AI 流程分类设计" loading="lazy" /></div>
+          <div class="step-body">
+            <div class="step-index"><span>01</span>流程分类</div>
+            <h3>先确定业务归属</h3>
+            <p>根据业务主题生成分类名称、编码与说明，并在应用前展示字段变更，让分类体系保持整洁。</p>
+          </div>
+        </article>
+        <article class="step reveal">
+          <div class="step-media"><img src="assets/demo-basic.png" alt="AI 生成流程基本信息" loading="lazy" /></div>
+          <div class="step-body">
+            <div class="step-index"><span>02</span>基本信息</div>
+            <h3>自动整理流程元信息</h3>
+            <p>输入业务描述后，AI 自动整理流程分类、名称和标识等基础信息，减少重复录入。</p>
+          </div>
+        </article>
+        <article class="step reveal">
+          <div class="step-media"><img src="assets/demo-form.png" alt="AI 表单设计与变更预览" loading="lazy" /></div>
+          <div class="step-body">
+            <div class="step-index"><span>03</span>表单设计</div>
+            <h3>生成可编辑的业务表单</h3>
+            <p>按描述生成字段、校验与布局，生成结果可继续在表单设计器中调整，而不是一次性成品。</p>
+          </div>
+        </article>
+        <article class="step reveal">
+          <div class="step-media"><img src="assets/demo-flow.png" alt="AI 流程设计与变更预览" loading="lazy" /></div>
+          <div class="step-body">
+            <div class="step-index"><span>04</span>流程设计</div>
+            <h3>自然语言画出审批路径</h3>
+            <p>描述审批路径，AI 生成 BPMN 节点、审批人、表单绑定等配置，并可在画布中继续编辑。</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Architecture</div>
+        <h2>微服务架构，各司其职</h2>
+        <p>前端、Java 微服务与 AI 服务协同工作，统一接入 Flowable 流程引擎与基础设施。</p>
+      </div>
+      <div class="arch-media reveal">
+        <img src="assets/architecture.png" alt="FlowMind 系统架构图" loading="lazy" />
+      </div>
+      <div class="grid grid-3">
+        <article class="card service-card reveal">
+          <div class="role">Frontend</div>
+          <h3>flowmind-ui</h3>
+          <p>Vue 3 + Element Plus 构建的用户界面，承载 AI 助手、流程设计器与审批中心。</p>
+          <span class="port">18088 · Nginx</span>
+        </article>
+        <article class="card service-card reveal">
+          <div class="role">Backend</div>
+          <h3>flowmind-cloud</h3>
+          <p>Spring Cloud + Flowable 业务服务，提供流程引擎、权限管理与统一网关。</p>
+          <span class="port">9001-9007</span>
+        </article>
+        <article class="card service-card reveal">
+          <div class="role">AI Service</div>
+          <h3>flowmind-ai-flow</h3>
+          <p>FastAPI + LangGraph 编排 AI 能力，负责意图识别、流程设计、表单生成与流式进度推送。</p>
+          <span class="port">8000 · SSE</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="gallery">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Product Preview</div>
+        <h2>开箱即用的审批工作台</h2>
+        <p>待办、已办、我发起的、草稿箱与流程设计，覆盖日常审批的完整路径。点击图片可放大查看。</p>
+      </div>
+      <div class="gallery">
+        <figure class="shot reveal"><img src="assets/ui-workbench.png" alt="工作台" loading="lazy" /><figcaption>工作台</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-start.png" alt="流程发起" loading="lazy" /><figcaption>流程发起</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-approval.png" alt="审批中心待办" loading="lazy" /><figcaption>审批中心 · 待办</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-myflow.png" alt="我的流程" loading="lazy" /><figcaption>我的流程</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-designer.png" alt="流程设计器" loading="lazy" /><figcaption>流程设计</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-form.png" alt="表单编辑" loading="lazy" /><figcaption>表单编辑</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-assistant.png" alt="全局 AI 助手" loading="lazy" /><figcaption>全局 AI 助手</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-history.png" alt="对话历史管理" loading="lazy" /><figcaption>对话历史管理</figcaption></figure>
+        <figure class="shot reveal"><img src="assets/ui-draft.png" alt="草稿箱" loading="lazy" /><figcaption>草稿箱</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="stack">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Tech Stack</div>
+        <h2>成熟生态，易于扩展</h2>
+      </div>
+      <div class="stack-grid">
+        <article class="card stack-card reveal">
+          <h4><span class="dot"></span>前端</h4>
+          <div class="chips">
+            <span class="chip">Vue 3</span>
+            <span class="chip">Element Plus</span>
+            <span class="chip">Vite</span>
+            <span class="chip">BPMN-JS</span>
+            <span class="chip">v-form-designer</span>
+          </div>
+        </article>
+        <article class="card stack-card reveal">
+          <h4><span class="dot"></span>后端</h4>
+          <div class="chips">
+            <span class="chip">Spring Boot 3</span>
+            <span class="chip">Spring Cloud</span>
+            <span class="chip">Flowable 6</span>
+            <span class="chip">Nacos</span>
+            <span class="chip">MyBatis</span>
+          </div>
+        </article>
+        <article class="card stack-card reveal">
+          <h4><span class="dot"></span>AI</h4>
+          <div class="chips">
+            <span class="chip">FastAPI</span>
+            <span class="chip">LangChain</span>
+            <span class="chip">LangGraph</span>
+            <span class="chip">Redis Checkpoint</span>
+            <span class="chip">Langfuse</span>
+          </div>
+        </article>
+        <article class="card stack-card reveal">
+          <h4><span class="dot"></span>基础设施</h4>
+          <div class="chips">
+            <span class="chip">MySQL</span>
+            <span class="chip">Redis</span>
+            <span class="chip">Docker Compose</span>
+            <span class="chip">Nginx</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="projects">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">More Projects</div>
+        <h2>其他项目</h2>
+        <p>除 FlowMind 之外，也参与过面向具体业务场景的 AI 应用落地。</p>
+      </div>
+      <div class="grid grid-2">
+        <article class="card project-card reveal">
+          <div class="role">AI Agent</div>
+          <h3>OTC-Agent｜场外衍生品 AI 指令助手</h3>
+          <p>面向企业微信群的交易指令助手，支持自然语言下单、改单、撤单、平仓与查询。参与从 Dify 迁移到 FastAPI + LangGraph，负责业务子图链路验证、多轮状态污染修复、意图分类与基于 Golden Set 的回归工作台。</p>
+          <div class="chips">
+            <span class="chip">FastAPI</span>
+            <span class="chip">LangGraph</span>
+            <span class="chip">Dify</span>
+            <span class="chip">Langfuse</span>
+          </div>
+        </article>
+        <article class="card project-card reveal">
+          <div class="role">AI Application</div>
+          <h3>OISG｜绝缘油质量智能管理</h3>
+          <p>面向变压器运维的绝缘油质量管理系统，Spring Boot 3 + Spring AI + MyBatis-Plus，封装只读业务工具供 AI 调用，Dify 搭建多轮对话工作流，报告生成走 POI + MinIO。</p>
+          <div class="chips">
+            <span class="chip">Spring Boot 3</span>
+            <span class="chip">Spring AI</span>
+            <span class="chip">MyBatis-Plus</span>
+            <span class="chip">POI</span>
+            <span class="chip">MinIO</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="eyebrow">Quick Start</div>
+        <h2>Docker 一键启动</h2>
+        <p>构建 Java 后端与前端产物后，用 Compose 启动完整环境，入口默认在 18088 端口。</p>
+      </div>
+      <div class="quick-grid">
+        <div class="code-card reveal">
+          <div class="code-head">
+            <span class="code-title">生产环境</span>
+            <span class="code-dots"><i></i><i></i><i></i></span>
+          </div>
+<pre><span class="tok-comment"># 构建 Java 后端 + 前端，并复制产物到 Docker 目录</span>
+<span class="tok-cmd">bin\build.bat</span>
+
+<span class="tok-comment"># 启动前端、微服务、AI 服务与基础设施</span>
+<span class="tok-cmd">cd</span> docker\flowmind
+<span class="tok-cmd">docker compose</span> <span class="tok-flag">-f</span> docker-compose.prod.yml <span class="tok-flag">up -d --build</span></pre>
+        </div>
+        <div class="card reveal">
+          <h3>启动后你可以</h3>
+          <ul class="checklist">
+            <li>访问 <code>http://localhost:18088</code> 进入工作台</li>
+            <li>使用 AI 助手生成流程分类、流程与表单</li>
+            <li>在审批中心处理待办、查看运行轨迹</li>
+            <li>在后台完成流程部署与表单维护</li>
+          </ul>
+          <p class="quick-note">开发环境支持热更新：在 <code>docker\flowmind</code> 下执行 <code>docker compose up -d --remove-orphans</code>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="container">
+      <div class="repo-panel reveal">
+        <div>
+          <h2>开源共建，欢迎 Star</h2>
+          <p>FlowMind 基于 RuoYi-Cloud 扩展开发，遵循 MIT License，可自由用于学习与商业项目。</p>
+        </div>
+        <div class="repo-actions">
+          <a class="btn btn-primary" href="https://github.com/Moonlight168/flowmind" target="_blank" rel="noopener">GitHub 仓库</a>
+          <a class="btn btn-ghost" href="https://gitee.com/wish168/flowmind" target="_blank" rel="noopener">Gitee 仓库</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    <div class="footer-meta">黄锦锋 · GitHub: github.com/Moonlight168 · 邮箱 hjf0893@163.com</div>
+    <div class="footer-inner">
+      <div>FlowMind · 智能流程审批系统 · MIT License</div>
+      <div class="footer-links">
+        <a href="https://github.com/Moonlight168/flowmind" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://gitee.com/wish168/flowmind" target="_blank" rel="noopener">Gitee</a>
+        <a href="#top">回到顶部</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+  <img src="" alt="" />
+</div>
+
+<script>
+  (function () {
+    var lightbox = document.getElementById("lightbox");
+    var lightboxImg = lightbox.querySelector("img");
+
+    document.querySelectorAll(".shot").forEach(function (shot) {
+      shot.addEventListener("click", function () {
+        var img = shot.querySelector("img");
+        lightboxImg.src = img.src;
+        lightboxImg.alt = img.alt;
+        lightbox.classList.add("open");
+      });
+    });
+
+    lightbox.addEventListener("click", function () {
+      lightbox.classList.remove("open");
+      lightboxImg.src = "";
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        lightbox.classList.remove("open");
+        lightboxImg.src = "";
+      }
+    });
+
+    if ("IntersectionObserver" in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll(".reveal").forEach(function (el) { observer.observe(el); });
+    } else {
+      document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("visible"); });
+    }
+  })();
+</script>
+</body>
+</html>

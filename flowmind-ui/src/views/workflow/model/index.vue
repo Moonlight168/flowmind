@@ -123,7 +123,16 @@
       @fill="handleAiFillBasic"
     />
 
-    <el-dialog :title="designer.title" v-model="designer.visible" append-to-body fullscreen :before-close="beforeCloseDesigner">
+    <el-dialog
+      v-model="designer.visible"
+      :title="designer.title"
+      class="fm-bpmn-dialog"
+      append-to-body
+      fullscreen
+      :before-close="beforeCloseDesigner"
+      @opened="openDemoChat"
+      @closed="demoSession = null"
+    >
       <div :class="['ai-designer-wrap', { 'ai-designer-wrap--with-panel': aiDesignVisible }]">
         <ProcessDesigner
           :key="`designer-${reloadIndex}`"
@@ -131,6 +140,7 @@
           v-loading="designerLoading"
           :designer-form="designerForm.form"
           :bpmn-xml="designerPreviewData?.bpmn_xml || bpmnXml"
+          :show-save="!demoSession"
           @save="onSaveDesigner"
           @import-error="onAiImportError"
         >
@@ -152,7 +162,10 @@
       designType="flow"
       mode="design"
       :formData="designerFlowInfo"
+      :session-id="demoSession"
+      :initial-prompt="initialPrompt"
       :get-current-baseline="getCurrentBaseline"
+      @prompt-consumed="initialPrompt = ''"
       @preview="handleAiPreview"
       @discard="discardAiPreview"
       @fill="handleAiFill"
@@ -203,6 +216,9 @@ import ProcessViewer from "@/components/ProcessViewer";
 import { useAiSessionStore } from '@/store/modules/aiSession';
 import AiChatWindow from "@/components/AiChatWindow/index.vue";
 import useUserStore from "@/store/modules/user";
+import { useRoute } from 'vue-router';
+import { FLOW_DEMO_PROMPT, isFlowDemo } from '@/utils/designDemo';
+import { checkPermi } from '@/utils/permission';
 
 const { proxy } = getCurrentInstance() ;
 
@@ -236,6 +252,8 @@ const aiDesignBasicVisible = ref(false);
 const designerPreviewData = ref(null);
 const aiDesignBasicDialogRef = ref();
 const designerFlowInfo = ref({});
+const demoSession = ref(null);
+const initialPrompt = ref('');
 
 const dialog = reactive({
   visible: false,
@@ -296,6 +314,7 @@ const designerForm = reactive({
 const { queryParams, form, rules } = toRefs(data);
 
 const router = useRouter();
+const route = useRoute();
 const aiSession = useAiSessionStore();
 const userStore = useUserStore();
 
@@ -602,6 +621,13 @@ const handleAiDesign = async () => {
   aiDesignVisible.value = true;
 };
 
+const openDemoChat = async () => {
+  if (!demoSession.value) return;
+  persistedBpmnXml.value = await modelDesignerRef.value?.getCurrentXml() || '';
+  initialPrompt.value = FLOW_DEMO_PROMPT;
+  await handleAiDesign();
+};
+
 /** 可视化设计 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFill = (data) => {
   if (!data) return;
@@ -661,8 +687,29 @@ watch(() => designer.visible, (val) => {
     aiDesignVisible.value = false;
     aiDesigning.value = false;
     aiDesignProgress.value = '';
+    initialPrompt.value = '';
   }
 });
+
+watch(() => route.fullPath, () => {
+  if (!isFlowDemo(route) || designer.visible || !checkPermi(['workflow:model:designer'])) return;
+  const { demo, ...query } = route.query;
+  const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  demoSession.value = `demo_${id}`;
+  reloadIndex.value++;
+  skipDesignerCloseConfirm.value = false;
+  designerForm.modelId = '';
+  designerForm.form.processName = '员工请假审批';
+  designerForm.form.processKey = 'demo_leave_approval';
+  designerFlowInfo.value = {};
+  designerPreviewData.value = null;
+  bpmnXml.value = '';
+  persistedBpmnXml.value = '';
+  designerLoading.value = false;
+  designer.title = '快速体验 · 流程设计';
+  designer.visible = true;
+  router.replace({ path: route.path, query, hash: route.hash });
+}, { immediate: true });
 
 onMounted(async () => {
   getCategoryList()

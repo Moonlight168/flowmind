@@ -19,13 +19,29 @@ FlowMind is an open-source workflow approval platform that combines visual BPMN 
 
 ## Live demo
 
-[Open the FlowMind demo](https://flowmind.dpdns.org/) and click **Log in** with the prefilled demo credentials, `admin` / `admin`. The demo opens the admin homepage after login and requires no CAPTCHA.
+<p align="center">
+  <a href="https://flowmind.dpdns.org/" target="_blank">
+    <img src="https://img.shields.io/badge/%F0%9F%9A%80%20Try%20FlowMind%20Live%20Demo-2563EB?style=for-the-badge" alt="🚀 Try FlowMind Live Demo" height="44" />
+  </a>
+</p>
 
-- **[Try AI form design](https://flowmind.dpdns.org/process/form?demo=ai-form)** · After login, the form designer opens the AI chat and sends a two-field leave form example. Review the generated preview before applying or saving it.
-- **Admin homepage** · Explore AI-assisted design, form configuration, and workflow modeling through an employee leave example, with product screenshots and an architecture diagram.
-- **OA workspace** · Submit a leave, expense, or office purchase request, or open a sample request to try approvals and review completed tasks.
+<p align="center">
+  Demo URL: <a href="https://flowmind.dpdns.org/"><b>https://flowmind.dpdns.org/</b></a>
+</p>
 
-The demo uses shared sample data. Please avoid entering real personal or business information.
+| 🔑 Demo account | 🔒 Demo password |
+| :-------------: | :--------------: |
+|     `admin`     |     `admin`      |
+
+> No CAPTCHA is required. The login form is prefilled with the demo credentials — just click **Log in**. The demo uses shared sample data; please avoid entering real personal or business information.
+
+**Quick entry points**
+
+| Entry | Description |
+| --- | --- |
+| [🏠 Admin homepage](https://flowmind.dpdns.org/index) | Explore AI-assisted design, form configuration, and workflow modeling through an employee leave example, with product screenshots and an architecture diagram. |
+| [⚡ Try AI form design](https://flowmind.dpdns.org/process/form?demo=ai-form) | After login, the form designer opens the AI chat and sends a two-field leave form example. Review the generated preview before applying or saving it. |
+| [📋 OA workspace](https://flowmind.dpdns.org/oa/workplace) | Submit a leave, expense, or office purchase request, or open a sample request to try approvals and review completed tasks. |
 
 ## AI design workflow
 

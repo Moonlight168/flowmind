@@ -4,6 +4,7 @@
       v-if="modelValue"
       ref="rootEl"
       class="fm-float-window"
+      :class="{ 'is-mobile': isMobile }"
       :style="windowStyle"
       @mousedown="bringToFront"
     >
@@ -26,8 +27,8 @@
         <slot />
       </div>
 
-      <!-- 右下角缩放手柄 -->
-      <div class="fm-fw-resize fm-fw-resize-se" @mousedown.prevent.stop="onResizeMouseDown">
+      <!-- 右下角缩放手柄：手机屏幕没有多余空间，隐藏 -->
+      <div v-if="!isMobile" class="fm-fw-resize fm-fw-resize-se" @mousedown.prevent.stop="onResizeMouseDown">
         <el-icon :size="12"><MoreFilled /></el-icon>
       </div>
     </div>
@@ -37,10 +38,16 @@
 <script>
 // 模块级共享：点击窗口时递增 z-index，保证被点窗口置顶
 let zCounter = 3100
+// 与 layout 的设备断点保持一致
+const MOBILE_MAX_WIDTH = 992
+// 手机端弹层左右/底部留白
+const MOBILE_GAP = 8
+// 手机端弹层高度：留出顶部页面内容，不铺满整屏
+const MOBILE_HEIGHT = '82vh'
 </script>
 
 <script setup>
-import { ref, reactive, computed, watch, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Close, MoreFilled } from '@element-plus/icons-vue'
 
 const zIndex = ref(++zCounter)
@@ -67,14 +74,38 @@ const emit = defineEmits(['update:modelValue'])
 const rootEl = ref(null)
 const pos = reactive({ x: 0, y: 0, ready: false })
 const size = reactive({ w: props.width, h: props.height })
+const isMobile = ref(window.innerWidth < MOBILE_MAX_WIDTH)
 
-const windowStyle = computed(() => ({
-  left: pos.x + 'px',
-  top: pos.y + 'px',
-  width: size.w + 'px',
-  height: size.h + 'px',
-  zIndex: props.zIndex ?? zIndex.value
-}))
+// 手机端改为底部弹层：左右与底部留白、高度约 82vh，不再铺满整屏
+const windowStyle = computed(() => {
+  if (isMobile.value) {
+    return {
+      left: MOBILE_GAP + 'px',
+      right: MOBILE_GAP + 'px',
+      bottom: MOBILE_GAP + 'px',
+      top: 'auto',
+      width: 'auto',
+      height: MOBILE_HEIGHT,
+      zIndex: props.zIndex ?? zIndex.value
+    }
+  }
+  return {
+    left: pos.x + 'px',
+    top: pos.y + 'px',
+    width: size.w + 'px',
+    height: size.h + 'px',
+    zIndex: props.zIndex ?? zIndex.value
+  }
+})
+
+function syncMobileState() {
+  isMobile.value = window.innerWidth < MOBILE_MAX_WIDTH
+}
+
+onMounted(() => {
+  syncMobileState()
+  window.addEventListener('resize', syncMobileState)
+})
 
 function close() {
   emit('update:modelValue', false)
@@ -115,7 +146,7 @@ watch(
 const dragState = ref(null)
 
 function onHeaderMouseDown(e) {
-  if (e.button !== 0) return
+  if (e.button !== 0 || isMobile.value) return
   dragState.value = {
     startX: e.clientX,
     startY: e.clientY,
@@ -176,6 +207,7 @@ function onResizeUp() {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('resize', syncMobileState)
   document.removeEventListener('mousemove', onMove)
   document.removeEventListener('mouseup', onUp)
   document.removeEventListener('mousemove', onResizeMove)
@@ -192,6 +224,28 @@ onUnmounted(() => {
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+// 手机端：底部弹层，可关闭且不遮挡整屏
+.fm-float-window.is-mobile {
+  border-radius: 16px;
+  animation: fm-sheet-in 0.22s ease-out;
+
+  .fm-fw-header {
+    cursor: default;
+  }
+}
+
+@keyframes fm-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .fm-fw-header {

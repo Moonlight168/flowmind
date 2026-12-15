@@ -1,10 +1,10 @@
 <template>
   <div class="my-process-designer">
-    <div class="my-process-designer__header">
+    <div class="my-process-designer__header" role="group" aria-label="流程设计工具" tabindex="0">
       <slot name="control-header"></slot>
       <template v-if="!$slots['control-header']">
         <el-button-group key="file-control">
-          <el-button :size="headerButtonSize" :type="headerButtonType" :icon="Edit" @click="onSave">保存流程</el-button>
+          <el-button v-if="showSave" :size="headerButtonSize" :type="headerButtonType" :icon="Edit" @click="onSave">保存流程</el-button>
           <slot name="custom-buttons"></slot>
           <el-button :size="headerButtonSize" :type="headerButtonType" :icon="FolderOpened" @click="$refs.refFile.click()">打开文件</el-button>
           <el-tooltip effect="light">
@@ -133,6 +133,10 @@ export default {
   },
   emits: ['destroy', 'init-finished', 'commandStack-changed', 'update:modelValue', 'change', 'canvas-viewbox-changed', 'element-click',"save","connection-added"],
   props: {
+    showSave: {
+      type: Boolean,
+      default: true
+    },
     modelValue: String, // xml 字符串
     processId: String,
     processName: String,
@@ -275,6 +279,10 @@ export default {
   },
   mounted() {
     this.initBpmnModeler();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.canvasObserver = new ResizeObserver(this.onCanvasResize);
+      this.canvasObserver.observe(this.$refs["bpmn-canvas"]);
+    }
     this.createNewDiagram(this.modelValue);
     // this.$once("hook:beforeUnmount", () => {
     //   if (this.bpmnModeler) this.bpmnModeler.destroy();
@@ -283,6 +291,7 @@ export default {
     // });
   },
   beforeUnmount() {
+    this.canvasObserver?.disconnect();
     if (this.bpmnModeler) this.bpmnModeler.destroy();
     this.$emit("destroy", this.bpmnModeler);
     this.bpmnModeler = null;
@@ -299,6 +308,14 @@ export default {
     }
   },
   methods: {
+    onCanvasResize([entry]) {
+      const { width, height } = entry.contentRect;
+      if (!this.bpmnModeler || !width || !height) return;
+      this.bpmnModeler.get("canvas").resized();
+      if (this.diagramReady && window.matchMedia('(max-width: 992px)').matches) {
+        this.processReZoom();
+      }
+    },
     onSave () {
       return new Promise((resolve, reject) => {
         if (this.bpmnModeler == null) {
@@ -366,6 +383,10 @@ export default {
           warnings.forEach(warn => console.warn(warn));
         }
         await this.$nextTick();
+        if (!this.diagramReady && window.matchMedia('(max-width: 992px)').matches) {
+          this.bpmnModeler.get("palette").close();
+        }
+        this.diagramReady = true;
         this.processReZoom();
       } catch (e) {
         console.error(`[Process Designer Warn]: ${e?.message || e}`);

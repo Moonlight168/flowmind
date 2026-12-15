@@ -1,7 +1,8 @@
 <template>
-  <div class="flex h-screen w-full bg-gray-50 overflow-hidden font-sans text-gray-700">
+  <div class="oa-shell flex flex-col md:flex-row w-full bg-gray-50 overflow-hidden font-sans text-gray-700">
 
-    <div class="w-20 bg-white flex flex-col items-center py-6 border-r border-gray-200 shadow-sm z-20 flex-shrink-0">
+    <!-- 左侧导航：手机屏幕宽度有限，改为底部标签栏 -->
+    <div class="hidden md:flex w-20 bg-white flex-col items-center py-6 border-r border-gray-200 shadow-sm z-20 flex-shrink-0">
 
       <div class="w-10 h-10 bg-green-500 rounded-lg flex items-center justify-center text-white font-bold text-lg mb-8 shadow-green-200 shadow-md cursor-pointer hover:opacity-90 transition">
         OA
@@ -61,12 +62,12 @@
 
     <div class="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
 
-      <header class="h-14 bg-white border-b border-gray-100 flex items-center justify-between px-6 flex-shrink-0">
+      <header class="h-12 md:h-14 bg-white border-b border-gray-100 flex items-center justify-between px-4 md:px-6 flex-shrink-0">
         <h2 class="text-base font-semibold text-gray-800">{{ route.meta.title || '工作区' }}</h2>
       </header>
 
-      <main class="flex-1 overflow-y-auto">
-        <div class="p-6 h-full">
+      <main class="flex-1 min-h-0 overflow-y-auto">
+        <div class="p-3 md:p-6 h-full">
           <router-view v-slot="{ Component }">
             <transition name="el-fade-in-linear" mode="out-in">
               <component :is="Component" />
@@ -74,6 +75,50 @@
           </router-view>
         </div>
       </main>
+
+      <!-- 手机端底部标签栏 -->
+      <nav class="oa-mobile-nav md:hidden flex-shrink-0 bg-white border-t border-gray-200" aria-label="OA 导航">
+        <router-link
+            v-for="item in mobileNavItems"
+            :key="item.path"
+            :to="item.path"
+            class="oa-mobile-item text-gray-600"
+            active-class="oa-mobile-active"
+        >
+          <span class="relative flex items-center justify-center">
+            <svg-icon :icon-class="item.icon" style="width: 20px; height: 20px;" />
+            <OaCountBadge
+                v-if="item.showBadge"
+                :count="counts.pending"
+                label="待处理（含待签收）"
+                class="mobile-approval-badge"
+            />
+          </span>
+          <span class="text-[11px]">{{ item.name }}</span>
+        </router-link>
+
+        <el-dropdown trigger="click">
+          <button type="button" class="oa-mobile-item text-gray-600">
+            <div class="w-5 h-5 rounded-full bg-gray-200 overflow-hidden">
+              <img :src="userAvatar" class="w-full h-full object-cover" alt="用户头像" />
+            </div>
+            <span class="text-[11px]">我的</span>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="isAdmin" @click="goToAdmin">
+                <el-icon><Monitor /></el-icon>管理后台
+              </el-dropdown-item>
+              <el-dropdown-item @click="goToProfile">
+                <el-icon><User /></el-icon>个人信息
+              </el-dropdown-item>
+              <el-dropdown-item divided @click="handleLogout">
+                <el-icon><SwitchButton /></el-icon>退出登录
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </nav>
     </div>
   </div>
 </template>
@@ -94,6 +139,12 @@ const userStore = useUserStore()
 
 const counts = useOaCounts()
 const userAvatar = computed(() => userStore.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png')
+
+// 手机端底部标签栏：左侧竖排导航在窄屏会把内容挤没，改为底部入口
+const mobileNavItems = [
+  { path: '/oa/workplace', icon: 'dashboard', name: '工作台', showBadge: false },
+  { path: '/oa/task', icon: 'skill', name: '审批', showBadge: true }
+]
 
 // 判断是否为管理员
 const isAdmin = computed(() => {
@@ -151,6 +202,45 @@ onBeforeUnmount(() => window.removeEventListener('focus', getTodoCount))
 </script>
 
 <style scoped>
+.oa-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
+@media (max-width: 767px) {
+  .oa-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .oa-mobile-item {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+  }
+
+  .oa-mobile-active {
+    color: #15803d !important;
+    background: #f0fdf4;
+    font-weight: 600;
+  }
+
+  .mobile-approval-badge {
+    position: absolute;
+    top: -5px;
+    left: 100%;
+    transform: translateX(-3px);
+  }
+}
+
 .approval-badge {
   position: absolute;
   top: 2px;

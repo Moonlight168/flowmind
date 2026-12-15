@@ -1,11 +1,11 @@
 <template>
-  <div class="min-h-screen bg-gray-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <!-- 左侧导航 -->
+  <div class="min-h-full bg-gray-50">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-8">
+        <!-- 左侧导航：手机端收为一行可横向滑动的标签 -->
         <div class="lg:col-span-1">
-          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sticky top-8">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">工作台</h2>
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-6 lg:sticky lg:top-8">
+            <h2 class="hidden lg:block text-lg font-semibold text-gray-900 mb-4">工作台</h2>
             <TabNavigation 
               :tabs="tabs" 
               :current-tab="currentTab" 
@@ -15,31 +15,17 @@
         </div>
         
         <!-- 右侧内容 -->
-        <div class="lg:col-span-3">
-          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div v-if="currentTab === 'apps'" class="space-y-6">
+        <div class="lg:col-span-3 min-w-0">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 sm:p-6">
+            <div v-if="currentTab === 'apps'" class="space-y-4 sm:space-y-6">
               <div class="flex items-center justify-between">
-                <h3 class="text-xl font-semibold text-gray-900">应用中心</h3>
-                <!-- <div class="flex items-center gap-4">
-                  <el-input 
-                    v-model="searchQuery" 
-                    placeholder="搜索流程..." 
-                    prefix-icon="Search"
-                    class="w-64"
-                  />
-                  <el-select v-model="selectedCategory" placeholder="选择分类" class="w-40">
-                    <el-option label="全部" value="all" />
-                    <el-option label="行政" value="admin" />
-                    <el-option label="人事" value="hr" />
-                    <el-option label="财务" value="finance" />
-                  </el-select>
-                </div> -->
+                <h3 class="text-lg sm:text-xl font-semibold text-gray-900">应用中心</h3>
               </div>
               <AppCenterContent :processes="filteredProcesses" />
             </div>
             
-            <div v-else-if="currentTab === 'drafts'" class="space-y-6">
-              <h3 class="text-xl font-semibold text-gray-900">草稿箱</h3>
+            <div v-else-if="currentTab === 'drafts'" class="space-y-4 sm:space-y-6">
+              <h3 class="text-lg sm:text-xl font-semibold text-gray-900">草稿箱</h3>
               <DraftBoxContent :drafts="drafts" @refresh-drafts="fetchDrafts" />
             </div>
             
@@ -67,8 +53,6 @@ import DraftBoxContent from './components/DraftBoxContent.vue'
 
 // 响应式数据
 const currentTab = ref('apps')
-const searchQuery = ref('')
-const selectedCategory = ref('all')
 const processes = ref([])
 const drafts = ref([])
 const loading = ref(false)

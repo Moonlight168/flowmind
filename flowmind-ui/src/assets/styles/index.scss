@@ -4,6 +4,7 @@
 @use './sidebar.scss';
 @use './btn.scss';
 @use './ruoyi.scss';
+@use './mobile.scss';
 
 @tailwind base;    /* 基础样式（如默认字体、margin/padding 重置） */
 @tailwind components; /* 组件样式（可自定义复用组件类） */

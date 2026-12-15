@@ -7,7 +7,7 @@
             <span>填写表单</span>
           </template>
           <div class="cu-content">
-            <v-form-render :form-json="{}" :form-data="{}" ref="vfRenderRef" />
+            <v-form-render class="fm-form-render" :form-json="{}" :form-data="{}" ref="vfRenderRef" />
           </div>
         </el-card>
         <el-card class="box-card" shadow="hover">
@@ -15,8 +15,8 @@
             <span>审批流程</span>
           </template>
           <el-row>
-            <el-col :span="20" :offset="2">
-              <el-form ref="taskFormRef" :model="taskForm" :rules="rules" label-width="120px">
+            <el-col :xs="24" :sm="20" :sm-offset="2">
+              <el-form ref="taskFormRef" :model="taskForm" :rules="rules" :label-width="formLabelWidth">
                 <el-form-item label="审批意见" prop="comment">
                   <el-input type="textarea" :rows="5" v-model="taskForm.comment" placeholder="请输入 审批意见" />
                 </el-form-item>
@@ -35,7 +35,7 @@
               </el-form>
             </el-col>
           </el-row>
-          <el-row :gutter="10" type="flex" justify="center">
+          <el-row :gutter="10" type="flex" justify="center" class="action-row">
             <el-col :span="1.5">
               <el-button icon="CircleCheck" type="success" @click="handleComplete">通过</el-button>
             </el-col>
@@ -63,7 +63,7 @@
             </template>
             <!--流程处理表单模块-->
             <div class="cu-content">
-              <v-form-render :form-json="item.formModel" :form-data="item.formData" ref="vFormRenderRef" />
+              <v-form-render class="fm-form-render" :form-json="item.formModel" :form-data="item.formData" ref="vFormRenderRef" />
             </div>
           </el-card>
         </div>
@@ -71,7 +71,7 @@
 
       <el-tab-pane label="流转记录" name="record">
         <el-card class="box-card" shadow="never">
-          <el-col :span="20" :offset="2">
+          <el-col :xs="24" :sm="20" :sm-offset="2">
             <div class="block">
               <el-timeline>
                 <el-timeline-item v-for="(item, index) in historyProcNodeList" :key="index" :type="tagType(item.endTime)">
@@ -80,7 +80,7 @@
                     {{ item.assigneeName }} 在 {{ item.createTime }} 发起流程
                   </el-card>
                   <el-card v-if="item.activityType === 'userTask'" class="box-card" shadow="hover">
-                    <el-descriptions :column="5" :labelStyle="{'font-weight': 'bold'}">
+                    <el-descriptions :column="detailColumn" :labelStyle="{'font-weight': 'bold'}">
                       <el-descriptions-item label="实际办理">{{ item.assigneeName || '-'}}</el-descriptions-item>
                       <el-descriptions-item label="候选办理">{{ item.candidate || '-'}}</el-descriptions-item>
                       <el-descriptions-item label="接收时间">{{ item.createTime || '-'}}</el-descriptions-item>
@@ -134,9 +134,9 @@
     </el-dialog>
 
     <el-dialog :title="userSelectDialog.title" v-model="userSelectDialog.visible" width="60%" append-to-body>
-      <el-row type="flex" :gutter="20">
+      <el-row type="flex" :gutter="20" class="user-select-row">
         <!--部门数据-->
-        <el-col :span="5">
+        <el-col :xs="24" :sm="5">
           <el-card shadow="never" style="height: 100%">
             <template #header>
               <span>部门列表</span>
@@ -155,7 +155,7 @@
             </div>
           </el-card>
         </el-col>
-        <el-col :span="18">
+        <el-col :xs="24" :sm="18">
           <el-table
             ref="userTable"
             :key="userSelectType"
@@ -192,11 +192,21 @@ import { detailProcess } from "@/api/workflow/work/process";
 import { complete, delegate, transfer, rejectTask, returnList, returnTask } from "@/api/workflow/work/task";
 import { deptTreeSelect, selectUser } from "@/api/workflow/identity";
 import ProcessViewer from "@/components/ProcessViewer";
+import { useWindowSize } from "@vueuse/core";
 import {useRoute} from "vue-router";
 
 const route = useRoute();
 const router = useRouter();
 const { proxy } = getCurrentInstance() ;
+
+// 与全局移动端断点保持一致
+const MOBILE_MAX_WIDTH = 992;
+// OA 工作台用的是 portal 布局，不会写 appStore.device，这里直接按视口宽度判断
+const { width: windowWidth } = useWindowSize();
+const isMobile = computed(() => windowWidth.value < MOBILE_MAX_WIDTH);
+// 手机上标签与内容并排会挤压输入框，改为单列展示
+const detailColumn = computed(() => (isMobile.value ? 1 : 5));
+const formLabelWidth = computed(() => (isMobile.value ? "80px" : "120px"));
 
 const userList = ref([]);
 const processed = ref(false);
@@ -538,5 +548,29 @@ onMounted(() => {
 
 .button-new-tag {
   margin-left: 10px;
+}
+
+@media (max-width: 992px) {
+  /* 审批按钮横向排列会超出屏幕，改为自动换行 */
+  .action-row {
+    flex-wrap: wrap !important;
+    row-gap: 10px;
+
+    .el-col {
+      flex: 0 0 auto !important;
+      max-width: none !important;
+    }
+  }
+
+  /* 选择用户弹窗里的部门树与用户表格上下排列 */
+  .user-select-row {
+    flex-direction: column;
+
+    .el-col {
+      flex: 0 0 100% !important;
+      max-width: 100% !important;
+      margin-bottom: 10px;
+    }
+  }
 }
 </style>

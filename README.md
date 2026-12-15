@@ -14,13 +14,29 @@
 
 ## 在线演示
 
-[打开 FlowMind 演示站](https://flowmind.dpdns.org/)，使用预填的演示账号 `admin` / `admin` 点击登录。演示站无需验证码，登录后进入后台首页。
+<p align="center">
+  <a href="https://flowmind.dpdns.org/" target="_blank">
+    <img src="https://img.shields.io/badge/%F0%9F%9A%80%20%E7%AB%8B%E5%8D%B3%E4%BD%93%E9%AA%8C%20FlowMind%20%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-2563EB?style=for-the-badge" alt="🚀 立即体验 FlowMind 在线演示" height="44" />
+  </a>
+</p>
 
-- **[快速体验 AI 表单](https://flowmind.dpdns.org/process/form?demo=ai-form)** · 登录后打开新表单和 AI 聊天，自动发送两字段请假表单示例。可直接查看生成预览，确认后再应用或保存。
-- **后台首页** · 通过员工请假案例了解 AI 辅助设计、表单配置和流程建模，查看真实界面截图与系统架构图。
-- **OA 工作台** · 可以发起请假、费用报销和办公采购申请，也可以打开已有示例，体验待办审批并查看已办记录。
+<p align="center">
+  演示地址：<a href="https://flowmind.dpdns.org/"><b>https://flowmind.dpdns.org/</b></a>
+</p>
 
-演示站使用共享示例数据，请勿填写真实个人信息或业务资料。
+| 🔑 演示账号 | 🔒 演示密码 |
+| :---------: | :---------: |
+|   `admin`   |   `admin`   |
+
+> 演示站无需验证码，登录页已预填演示账号，点击「登录」即可进入后台首页。演示站使用共享示例数据，请勿填写真实个人信息或业务资料。
+
+**快速入口**
+
+| 入口 | 说明 |
+| --- | --- |
+| [🏠 进入后台首页](https://flowmind.dpdns.org/index) | 通过员工请假案例了解 AI 辅助设计、表单配置和流程建模，查看真实界面截图与系统架构图。 |
+| [⚡ 快速体验 AI 表单](https://flowmind.dpdns.org/process/form?demo=ai-form) | 登录后打开新表单和 AI 聊天，自动发送两字段请假表单示例。可直接查看生成预览，确认后再应用或保存。 |
+| [📋 进入 OA 工作台](https://flowmind.dpdns.org/oa/workplace) | 可以发起请假、费用报销和办公采购申请，也可以打开已有示例，体验待办审批并查看已办记录。 |
 
 ## 项目简介
 

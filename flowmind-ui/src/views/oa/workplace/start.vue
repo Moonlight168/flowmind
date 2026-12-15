@@ -13,7 +13,7 @@
         </div>
       </template>
       <div class="form-conf" v-if="dialog.visible">
-        <v-form-render :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
+        <v-form-render class="fm-form-render" :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
         <div class="cu-submit">
           <el-button type="primary" :loading="submitting" :disabled="submitting" @click="confirmSubmit">提交</el-button>
           <el-button type="warning" @click="confirmReset">重置</el-button>
@@ -252,5 +252,12 @@ onMounted(() => {
   margin: 15px auto;
   width: 80%;
   padding: 15px;
+}
+
+@media (max-width: 992px) {
+  .form-conf {
+    width: 100%;
+    padding: 0;
+  }
 }
 </style>

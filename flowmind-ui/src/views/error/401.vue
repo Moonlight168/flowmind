@@ -79,4 +79,26 @@ function back() {
     }
   }
 }
+
+@media (max-width: 992px) {
+  .errPage-container {
+    margin: 80px auto 20px;
+    padding: 0 16px;
+
+    .el-col {
+      flex: 0 0 100% !important;
+      max-width: 100% !important;
+    }
+
+    .text-jumbo {
+      font-size: 40px;
+    }
+
+    img {
+      width: 100%;
+      height: auto;
+      margin-top: 24px;
+    }
+  }
+}
 </style>
