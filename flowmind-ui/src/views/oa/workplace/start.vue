@@ -253,4 +253,11 @@ onMounted(() => {
   width: 80%;
   padding: 15px;
 }
+
+@media (max-width: 992px) {
+  .form-conf {
+    width: 100%;
+    padding: 0;
+  }
+}
 </style>

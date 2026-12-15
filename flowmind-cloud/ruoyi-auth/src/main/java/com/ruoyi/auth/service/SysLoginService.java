@@ -39,6 +39,26 @@ public class SysLoginService
     @Autowired
     private RedisService redisService;
 
+    /** 公开演示只允许无业务权限的固定账号，角色变化时停止签发。 */
+    public LoginUser demoLogin()
+    {
+        R<LoginUser> result = remoteUserService.getUserInfo("flowmind_demo", SecurityConstants.INNER);
+        LoginUser login = result.getData();
+        if (result.getCode() != R.SUCCESS || login == null || login.getSysUser() == null)
+        {
+            throw new ServiceException("演示账号不可用");
+        }
+        SysUser user = login.getSysUser();
+        if (user.isAdmin() || !"flowmind_demo".equals(user.getUserName())
+                || !"0".equals(user.getStatus()) || !"0".equals(user.getDelFlag())
+                || !java.util.Set.of("flowmind_demo").equals(login.getRoles())
+                || login.getPermissions() == null || !login.getPermissions().isEmpty())
+        {
+            throw new ServiceException("演示账号配置异常");
+        }
+        return login;
+    }
+
     /**
      * 登录
      */

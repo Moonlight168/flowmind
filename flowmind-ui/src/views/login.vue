@@ -185,6 +185,7 @@ if (!prefillDemo) getCookie()
   border-radius: 6px;
   background: #ffffff;
   width: 400px;
+  max-width: calc(100vw - 32px);
   padding: 25px 25px 5px 25px;
   z-index: 1;
   .el-input {

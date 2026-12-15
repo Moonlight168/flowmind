@@ -46,6 +46,12 @@ public class AuthFilter implements GlobalFilter, Ordered
         ServerHttpRequest.Builder mutate = request.mutate();
 
         String url = request.getURI().getPath();
+        if ("/auth/demo".equals(url) && org.springframework.http.HttpMethod.POST.equals(request.getMethod())
+                && Boolean.parseBoolean(System.getenv("FLOWMIND_DEMO_ENABLED")))
+        {
+            removeHeader(mutate, SecurityConstants.FROM_SOURCE);
+            return chain.filter(exchange.mutate().request(mutate.build()).build());
+        }
         // 跳过不需要验证的路径
         if (StringUtils.matches(url, ignoreWhite.getWhites()))
         {
@@ -69,6 +75,12 @@ public class AuthFilter implements GlobalFilter, Ordered
         }
         String userid = JwtUtils.getUserId(claims);
         String username = JwtUtils.getUserName(claims);
+        if ("flowmind_demo".equals(username)
+                && !("/system/user/getInfo".equals(url) && org.springframework.http.HttpMethod.GET.equals(request.getMethod()))
+                && !("/auth/logout".equals(url) && org.springframework.http.HttpMethod.DELETE.equals(request.getMethod())))
+        {
+            return ServletUtils.webFluxResponseWriter(exchange.getResponse(), "演示账号无此权限", HttpStatus.FORBIDDEN);
+        }
         if (StringUtils.isEmpty(userid) || StringUtils.isEmpty(username))
         {
             return unauthorizedResponse(exchange, "令牌验证失败");

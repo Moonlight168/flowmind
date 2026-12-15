@@ -26,8 +26,8 @@
         <slot />
       </div>
 
-      <!-- 右下角缩放手柄 -->
-      <div class="fm-fw-resize fm-fw-resize-se" @mousedown.prevent.stop="onResizeMouseDown">
+      <!-- 右下角缩放手柄：手机屏幕没有多余空间，隐藏 -->
+      <div v-if="!isMobile" class="fm-fw-resize fm-fw-resize-se" @mousedown.prevent.stop="onResizeMouseDown">
         <el-icon :size="12"><MoreFilled /></el-icon>
       </div>
     </div>
@@ -37,10 +37,14 @@
 <script>
 // 模块级共享：点击窗口时递增 z-index，保证被点窗口置顶
 let zCounter = 3100
+// 与 layout 的设备断点保持一致
+const MOBILE_MAX_WIDTH = 992
+// 手机端窗口贴边留白
+const MOBILE_GAP = 8
 </script>
 
 <script setup>
-import { ref, reactive, computed, watch, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Close, MoreFilled } from '@element-plus/icons-vue'
 
 const zIndex = ref(++zCounter)
@@ -67,14 +71,36 @@ const emit = defineEmits(['update:modelValue'])
 const rootEl = ref(null)
 const pos = reactive({ x: 0, y: 0, ready: false })
 const size = reactive({ w: props.width, h: props.height })
+const isMobile = ref(window.innerWidth < MOBILE_MAX_WIDTH)
 
-const windowStyle = computed(() => ({
-  left: pos.x + 'px',
-  top: pos.y + 'px',
-  width: size.w + 'px',
-  height: size.h + 'px',
-  zIndex: props.zIndex ?? zIndex.value
-}))
+// 手机端改为贴边全屏，避免固定宽度超出视口
+const windowStyle = computed(() => {
+  if (isMobile.value) {
+    return {
+      left: MOBILE_GAP + 'px',
+      top: MOBILE_GAP + 'px',
+      width: `calc(100vw - ${MOBILE_GAP * 2}px)`,
+      height: `calc(100vh - ${MOBILE_GAP * 2}px)`,
+      zIndex: props.zIndex ?? zIndex.value
+    }
+  }
+  return {
+    left: pos.x + 'px',
+    top: pos.y + 'px',
+    width: size.w + 'px',
+    height: size.h + 'px',
+    zIndex: props.zIndex ?? zIndex.value
+  }
+})
+
+function syncMobileState() {
+  isMobile.value = window.innerWidth < MOBILE_MAX_WIDTH
+}
+
+onMounted(() => {
+  syncMobileState()
+  window.addEventListener('resize', syncMobileState)
+})
 
 function close() {
   emit('update:modelValue', false)
@@ -115,7 +141,7 @@ watch(
 const dragState = ref(null)
 
 function onHeaderMouseDown(e) {
-  if (e.button !== 0) return
+  if (e.button !== 0 || isMobile.value) return
   dragState.value = {
     startX: e.clientX,
     startY: e.clientY,
@@ -176,6 +202,7 @@ function onResizeUp() {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('resize', syncMobileState)
   document.removeEventListener('mousemove', onMove)
   document.removeEventListener('mouseup', onUp)
   document.removeEventListener('mousemove', onResizeMove)
