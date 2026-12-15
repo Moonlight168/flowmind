@@ -326,15 +326,21 @@ $mobile-breakpoint: 992px;
       display: none;
     }
 
-    .center-layout-container {
-      min-width: 0;
+    > .el-container {
+      position: relative;
+      display: grid;
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
       min-height: 0;
-      border-inline: 0;
+    }
+
+    .center-layout-container {
+      display: contents;
     }
 
     .toolbar-header {
       flex: none;
-      padding-inline: 8px;
+      height: auto !important;
+      padding: 0 8px;
       overflow-x: auto;
       overflow-y: hidden;
     }
@@ -345,18 +351,27 @@ $mobile-breakpoint: 992px;
       gap: 8px;
       width: max-content;
       min-width: 100%;
+      min-height: 44px;
 
       .left-toolbar, .right-toolbar {
         float: none;
         flex: none;
+        display: flex;
+        align-items: center;
+        margin: 0;
+        line-height: normal;
       }
     }
 
     .right-toolbar .right-toolbar-con {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
       width: auto !important;
     }
 
     .form-widget-main {
+      grid-row: 2;
       min-height: 0;
       overflow: hidden;
 
@@ -384,7 +399,8 @@ $mobile-breakpoint: 992px;
     // 左侧组件面板、右侧属性面板改为覆盖式抽屉，默认收起
     > .el-container > .el-aside {
       position: absolute !important;
-      top: 42px;
+      grid-area: 2 / 1;
+      top: 0;
       bottom: 0;
       z-index: 20;
       width: min(300px, 86%) !important;

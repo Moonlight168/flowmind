@@ -3,6 +3,7 @@
     <my-process-designer
       v-model="xmlString"
       v-bind="controlForm"
+      :show-save="showSave"
       keyboard
       ref="processDesigner"
       :events="[
@@ -100,6 +101,10 @@ export default {
     designerForm: {
       type: Object,
       required: true
+    },
+    showSave: {
+      type: Boolean,
+      default: true
     }
   },
   components: {

@@ -140,7 +140,7 @@ import AiChatWindow from "@/components/AiChatWindow/index.vue";
 import useUserStore from "@/store/modules/user";
 import { watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { FORM_DEMO_PROMPT, isFormDemo } from '@/utils/formDemo';
+import { FORM_DEMO_PROMPT, isFormDemo } from '@/utils/designDemo';
 import { checkPermi } from '@/utils/permission';
 
 const { proxy } = getCurrentInstance();

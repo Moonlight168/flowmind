@@ -69,7 +69,7 @@ import { getCodeImg } from "@/api/login"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
-import { loginDestination } from '@/utils/formDemo'
+import { loginDestination } from '@/utils/designDemo'
 
 const title = import.meta.env.VITE_APP_TITLE
 const userStore = useUserStore()

@@ -5,7 +5,7 @@ import { designStream, rollbackDesignState } from '@/api/workflow/design'
 import { addForm } from '@/api/workflow/form'
 import { activeAiWindow } from '@/utils/aiWindow'
 import useUserStore from '@/store/modules/user'
-import { FORM_DEMO_PROMPT } from '@/utils/formDemo'
+import { FORM_DEMO_PROMPT } from '@/utils/designDemo'
 
 vi.mock('@/store/modules/user', async () => {
   const { reactive } = await import('vue')

@@ -309,12 +309,12 @@ const localSessionId = ref(
   props.formData?.code || 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 )
 
-// 业务标识：优先用 formData 业务标识，否则 sessionId，否则临时 id。
+// 显式 sessionId 用于让演示画布在变更业务标识后仍保留同一段对话。
 // 必须转成字符串 —— 后端 id 是 Long，JSON 里是数字，而接口契约的 thread_id 是 str，
 // 直接传数字会被判 422。
 const rawFlowKey = computed(() => {
   const fd = props.formData || {}
-  const raw = fd.modelId || fd.modelKey || fd.formId || props.sessionId || localSessionId.value
+  const raw = props.sessionId || fd.modelId || fd.modelKey || fd.formId || localSessionId.value
   return String(raw)
 })
 

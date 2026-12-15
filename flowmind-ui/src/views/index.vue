@@ -6,7 +6,8 @@
         <h1>智能流程审批平台</h1>
         <p>把业务规则整理成可执行的审批流程。通过自然语言生成设计草案，在可视化设计器中确认表单、审批节点和流转条件，发布后由 Flowable 执行。</p>
         <div class="intro-actions">
-          <el-button v-if="canTryDemo" type="primary" :tag="RouterLink" :to="demoRoute">快速体验 AI 表单</el-button>
+          <el-button v-if="canTryFormDemo" type="primary" :tag="RouterLink" :to="formDemoRoute">快速体验 AI 表单</el-button>
+          <el-button v-if="canTryFlowDemo" type="primary" plain :tag="RouterLink" :to="flowDemoRoute">快速体验流程设计</el-button>
           <el-link href="https://github.com/Moonlight168/flowmind" type="primary" target="_blank" rel="noopener noreferrer">
             查看项目源码 <span class="external-arrow" aria-hidden="true">↗</span>
           </el-link>
@@ -69,16 +70,19 @@ import { ChatDotRound, CircleCheck, Connection } from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { checkPermi } from '@/utils/permission'
-import { FORM_DEMO_PATH, FORM_DEMO_QUERY } from '@/utils/formDemo'
+import { FLOW_DEMO_PATH, FLOW_DEMO_QUERY, FORM_DEMO_PATH, FORM_DEMO_QUERY } from '@/utils/designDemo'
 import form from '@/assets/images/project-home/ai-form-design.png'
 import flow from '@/assets/images/project-home/ai-flow-design.png'
 import architecture from '@/assets/images/project-home/flowmind-architecture-current.png'
 
 const activePreview = ref('flow')
 const router = useRouter()
-const demoRoute = { path: FORM_DEMO_PATH, query: FORM_DEMO_QUERY }
-const canTryDemo = computed(() => checkPermi(['workflow:form:add']) &&
+const formDemoRoute = { path: FORM_DEMO_PATH, query: FORM_DEMO_QUERY }
+const flowDemoRoute = { path: FLOW_DEMO_PATH, query: FLOW_DEMO_QUERY }
+const canTryFormDemo = computed(() => checkPermi(['workflow:form:add']) &&
   router.getRoutes().some(route => route.path === FORM_DEMO_PATH))
+const canTryFlowDemo = computed(() => checkPermi(['workflow:model:designer']) &&
+  router.getRoutes().some(route => route.path === FLOW_DEMO_PATH))
 const previews = [
   { key: 'flow', label: '流程设计', image: flow, caption: 'BPMN 设计器中的审批节点与 AI 变更预览' },
   { key: 'form', label: '表单设计', image: form, caption: '表单设计器中的字段配置与 AI 变更预览' }
@@ -113,6 +117,7 @@ h2 { font-size: 17px; font-weight: 650; }
 h3 { font-size: 16px; line-height: 1.5; font-weight: 650; }
 .intro-copy p { max-width: 36em; margin-bottom: 18px; }
 .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.intro-actions .el-button { margin: 0; }
 p, dd { color: var(--el-text-color-secondary); line-height: 1.8; font-size: 14px; }
 .external-arrow { margin-left: 4px; }
 .steps { margin: 0; padding: 0; list-style: none; }

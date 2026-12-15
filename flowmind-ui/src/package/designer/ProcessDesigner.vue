@@ -4,7 +4,7 @@
       <slot name="control-header"></slot>
       <template v-if="!$slots['control-header']">
         <el-button-group key="file-control">
-          <el-button :size="headerButtonSize" :type="headerButtonType" :icon="Edit" @click="onSave">保存流程</el-button>
+          <el-button v-if="showSave" :size="headerButtonSize" :type="headerButtonType" :icon="Edit" @click="onSave">保存流程</el-button>
           <slot name="custom-buttons"></slot>
           <el-button :size="headerButtonSize" :type="headerButtonType" :icon="FolderOpened" @click="$refs.refFile.click()">打开文件</el-button>
           <el-tooltip effect="light">
@@ -133,6 +133,10 @@ export default {
   },
   emits: ['destroy', 'init-finished', 'commandStack-changed', 'update:modelValue', 'change', 'canvas-viewbox-changed', 'element-click',"save","connection-added"],
   props: {
+    showSave: {
+      type: Boolean,
+      default: true
+    },
     modelValue: String, // xml 字符串
     processId: String,
     processName: String,
