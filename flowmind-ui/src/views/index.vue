@@ -20,6 +20,29 @@
       </ol>
     </el-card>
 
+    <el-card shadow="never" class="example">
+      <template #header>
+        <h2>示例流程 · 员工请假审批</h2>
+      </template>
+      <div class="example-grid">
+        <div class="example-copy">
+          <h3>把审批规则写成一句话</h3>
+          <blockquote>请假申请需要填写请假类型、起止时间和事由，由直属主管和部门负责人依次审批。</blockquote>
+          <p>AI 将描述拆成表单字段和审批节点。设计人员可以检查字段、办理人和连线，预览变更后再应用。</p>
+          <p>发布时一并保存流程定义和表单快照。后续可以调整新的设计版本，历史申请仍可查看提交时使用的表单。</p>
+        </div>
+        <el-tabs v-model="activePreview" class="previews">
+          <el-tab-pane v-for="preview in previews" :key="preview.key" :name="preview.key" :label="preview.label" lazy>
+            <figure>
+              <el-image :src="preview.image" :alt="preview.caption" fit="contain"
+                :preview-src-list="[preview.image]" preview-teleported />
+              <figcaption>{{ preview.caption }}。点击查看大图。</figcaption>
+            </figure>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+    </el-card>
+
     <el-card shadow="never" class="architecture">
       <template #header><h2>系统架构</h2></template>
       <dl>
@@ -29,12 +52,27 @@
           <dd>{{ layer.description }}</dd>
         </div>
       </dl>
+      <figure class="architecture-image">
+        <el-image :src="architecture" alt="FlowMind 前端、Java 微服务、AI 服务和基础设施架构图"
+          fit="contain" loading="lazy" :preview-src-list="[architecture]" preview-teleported />
+        <figcaption>系统架构图。点击查看大图。</figcaption>
+      </figure>
     </el-card>
   </main>
 </template>
 
 <script setup name="Index">
 import { ChatDotRound, CircleCheck, Connection } from '@element-plus/icons-vue'
+import { ref } from 'vue'
+import form from '@/assets/images/project-home/ai-form-design.png'
+import flow from '@/assets/images/project-home/ai-flow-design.png'
+import architecture from '@/assets/images/project-home/flowmind-architecture-current.png'
+
+const activePreview = ref('flow')
+const previews = [
+  { key: 'flow', label: '流程设计', image: flow, caption: 'BPMN 设计器中的审批节点与 AI 变更预览' },
+  { key: 'form', label: '表单设计', image: form, caption: '表单设计器中的字段配置与 AI 变更预览' }
+]
 
 const steps = [
   { icon: ChatDotRound, title: '描述需求', description: '说明谁来申请、需要填写什么，以及什么情况下由谁审批。' },
@@ -59,9 +97,10 @@ const layers = [
   padding: clamp(20px, 4vw, 44px);
 }
 .project-name { color: var(--el-color-primary); font-weight: 650; font-size: 14px; }
-h1, h2, p, dl, dd { margin: 0; }
+h1, h2, h3, p, dl, dd, figure, blockquote { margin: 0; }
 h1 { margin: 8px 0 12px; color: var(--el-text-color-primary); font-size: clamp(24px, 3vw, 38px); line-height: 1.25; }
 h2 { font-size: 17px; font-weight: 650; }
+h3 { font-size: 16px; line-height: 1.5; font-weight: 650; }
 .intro-copy p { max-width: 36em; margin-bottom: 18px; }
 p, dd { color: var(--el-text-color-secondary); line-height: 1.8; font-size: 14px; }
 .external-arrow { margin-left: 4px; }
@@ -73,8 +112,17 @@ p, dd { color: var(--el-text-color-secondary); line-height: 1.8; font-size: 14px
 dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 dl > div + div { border-left: 1px solid var(--el-border-color-lighter); padding-left: 18px; }
 .stack { margin-bottom: 5px; color: var(--el-color-primary); font-weight: 500; }
+.example-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; gap: clamp(16px, 3vw, 36px); }
+.example-copy { display: grid; gap: 14px; padding-top: 10px; }
+blockquote { border-left: 3px solid var(--el-color-primary); background: var(--el-color-primary-light-9); border-radius: 0 var(--el-border-radius-base) var(--el-border-radius-base) 0; padding: 12px 14px; font-size: 14px; line-height: 1.75; color: var(--el-text-color-primary); }
+.previews { min-width: 0; }
+figure .el-image { display: block; overflow: hidden; border: 1px solid var(--el-border-color-light); border-radius: var(--el-border-radius-base); background: #fff; }
+figcaption { padding-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+.architecture-image { margin: 20px 0 0; }
+.architecture-image .el-image { max-width: 1050px; }
 @media (max-width: 850px) {
   .intro :deep(.el-card__body) { grid-template-columns: 1fr; gap: 12px; }
+  .example-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
   dl { grid-template-columns: 1fr; gap: 12px; }
