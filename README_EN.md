@@ -19,11 +19,7 @@ FlowMind is an open-source workflow approval platform that combines visual BPMN 
 
 ## Live demo
 
-[Open the approval dashboard](https://flowmind.dpdns.org/). The demo signs you in automatically without a password or CAPTCHA.
-
-Select **发起申请** (New request), choose **请假申请** (Leave), and enter a title and reason. Open the request under **我发起的** (My requests), approve or reject it, then check **已处理** (Processed).
-
-The demo keeps changes in the current page. Refresh to restore the sample requests.
+[Open the admin dashboard](https://flowmind.dpdns.org/) to sign in automatically with a read-only demo account. The dashboard introduces process categories, forms, models, and deployments. A regular account is required to configure and publish workflows.
 
 ## AI design workflow
 
