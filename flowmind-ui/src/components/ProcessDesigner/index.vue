@@ -29,7 +29,7 @@
     />
 
     <!-- 手机端属性面板开关：桌面端由样式隐藏 -->
-    <button type="button" class="process-panel-toggle" @click="panelOpen = !panelOpen">
+    <button type="button" class="process-panel-toggle" :aria-expanded="panelOpen" @click="panelOpen = !panelOpen">
       {{ panelOpen ? '收起属性' : '属性' }}
     </button>
 

@@ -168,16 +168,79 @@ $mobile-breakpoint: 992px;
     }
   }
 
+  // 全屏设计弹窗由页头和剩余可用空间组成，浏览器地址栏变化时重新布局。
+  .el-dialog.is-fullscreen:is(.fm-form-dialog, .fm-bpmn-dialog) {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow: hidden;
+
+    .el-dialog__header {
+      flex: none;
+      margin: 0;
+      padding-right: 44px !important;
+    }
+
+    .el-dialog__body {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      padding: 0 !important;
+      overflow: hidden;
+    }
+
+    .ai-designer-wrap {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+    }
+  }
+
+  // 设计页面已有专用 AI 入口，避免全局浮球挡住画布底部。
+  body:has(.el-dialog.is-fullscreen:is(.fm-form-dialog, .fm-bpmn-dialog)) .ai-assistant-button {
+    display: none;
+  }
+
   // ---------- 流程设计器（BPMN） ----------
-  // 工具栏按钮一行放不下，改为横向滚动，避免被压缩换行成两层
   .process-design .my-process-designer__header {
+    display: flex;
+    flex: none;
     overflow-x: auto;
     overflow-y: hidden;
     white-space: nowrap;
+
+    .el-button-group {
+      display: inline-flex;
+      flex: none;
+    }
+  }
+
+  .process-design .my-process-designer,
+  .process-design .my-process-designer__container,
+  .process-design .my-process-designer__canvas {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .fm-bpmn-dialog .process-design {
+    height: 100% !important;
   }
 
   .process-design {
     position: relative;
+    min-width: 0;
+    overflow: hidden;
+
+    .djs-palette {
+      left: 6px;
+      top: 6px;
+      max-height: calc(100% - 12px);
+      overflow-y: auto;
+    }
   }
 
   // 属性面板 480px 固定宽会把画布挤没，改为覆盖式抽屉 + 右下角开关
@@ -188,12 +251,14 @@ $mobile-breakpoint: 992px;
     bottom: 0;
     z-index: 25;
     width: min(320px, 88vw) !important;
-    background: #fff;
+    background: var(--el-bg-color);
     box-shadow: -4px 0 16px rgba(15, 23, 42, 0.18);
+    visibility: hidden;
     transform: translateX(105%);
     transition: transform 0.2s ease;
 
     &.is-open {
+      visibility: visible;
       transform: translateX(0);
     }
   }
@@ -201,7 +266,7 @@ $mobile-breakpoint: 992px;
   .process-panel-toggle {
     position: absolute;
     right: 12px;
-    bottom: 12px;
+    bottom: max(42px, env(safe-area-inset-bottom, 0px));
     z-index: 30;
     display: flex;
     align-items: center;
@@ -216,37 +281,117 @@ $mobile-breakpoint: 992px;
   }
 
   // ---------- 表单设计器（vform3） ----------
-  .fm-vform-designer {
-    position: relative;
+  #form-designer {
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
 
-    // 产品宣传头最小宽度 800px，手机端只留工具栏
+    .ai-designer-actions {
+      position: static;
+      flex: none;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: 6px;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--el-border-color-light);
+
+      .el-button {
+        margin: 0;
+        padding: 6px 8px;
+        min-height: 34px;
+      }
+    }
+
+    .ai-designer-mobile-toggles {
+      display: flex;
+      gap: 6px;
+      margin-right: auto;
+    }
+
+    [aria-pressed='true'] {
+      color: var(--el-color-primary);
+      border-color: var(--el-color-primary-light-7);
+      background: var(--el-color-primary-light-9);
+    }
+  }
+
+  #form-designer .fm-vform-designer {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+
     .main-header {
-      display: none !important;
+      display: none;
+    }
+
+    .center-layout-container {
+      min-width: 0;
+      min-height: 0;
+      border-inline: 0;
     }
 
     .toolbar-header {
+      flex: none;
+      padding-inline: 8px;
       overflow-x: auto;
       overflow-y: hidden;
     }
 
     .toolbar-container {
-      min-width: max-content;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: max-content;
+      min-width: 100%;
+
+      .left-toolbar, .right-toolbar {
+        float: none;
+        flex: none;
+      }
     }
 
     .right-toolbar .right-toolbar-con {
       width: auto !important;
     }
 
+    .form-widget-main {
+      min-height: 0;
+      overflow: hidden;
+
+      > .el-scrollbar {
+        height: 100% !important;
+      }
+
+      .form-widget-container {
+        padding: 8px;
+      }
+
+      .H5-layout {
+        max-width: 100%;
+      }
+
+      .no-widget-hint {
+        box-sizing: border-box;
+        padding: 16px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+    }
+
     // 左侧组件面板、右侧属性面板改为覆盖式抽屉，默认收起
     > .el-container > .el-aside {
       position: absolute !important;
-      top: 0;
+      top: 42px;
       bottom: 0;
       z-index: 20;
-      width: min(300px, 86vw) !important;
-      background: #fff;
+      width: min(300px, 86%) !important;
+      background: var(--el-bg-color);
       box-shadow: 0 0 16px rgba(15, 23, 42, 0.18);
+      overflow-y: auto;
+      visibility: hidden;
       transition: transform 0.2s ease;
     }
 
@@ -261,23 +406,9 @@ $mobile-breakpoint: 992px;
     }
   }
 
-  // vform3 自己的侧栏宽度规则带 scoped 属性，用 id 提升权重覆盖它
-  #form-designer .fm-vform-designer > .el-container > .el-aside {
-    width: min(300px, 86vw) !important;
-  }
-
   #form-designer.is-widgets-open .fm-vform-designer > .el-container > .el-aside:first-of-type,
   #form-designer.is-settings-open .fm-vform-designer > .el-container > .el-aside:last-of-type {
+    visibility: visible;
     transform: translateX(0);
-  }
-
-  // 表单设计器右下角的组件/属性开关
-  .ai-designer-mobile-toggles {
-    position: absolute;
-    left: 12px;
-    bottom: 12px;
-    z-index: 30;
-    display: flex;
-    gap: 8px;
   }
 }

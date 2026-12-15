@@ -52,6 +52,7 @@
     <!-- 流程表单设计器对话框 -->
     <el-dialog
       v-model="designer.visible"
+      class="fm-form-dialog"
       fullscreen
       :before-close="beforeCloseDesigner"
       @opened="handleDesignerOpened"
@@ -67,6 +68,14 @@
         class="ai-designer-wrap"
         :class="{ 'is-widgets-open': mobileWidgetsOpen, 'is-settings-open': mobileSettingsOpen }"
       >
+        <div class="ai-designer-actions" :style="actionsStyle">
+          <div class="ai-designer-mobile-toggles" aria-label="表单面板">
+            <el-button size="small" :aria-pressed="mobileWidgetsOpen" @click="toggleMobileWidgets">组件</el-button>
+            <el-button size="small" :aria-pressed="mobileSettingsOpen" @click="toggleMobileSettings">属性</el-button>
+          </div>
+          <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
+          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
+        </div>
         <v-form-designer
           ref="vfDesignerRef"
           class="fm-vform-designer"
@@ -76,16 +85,6 @@
           :global-dsv="{}"
         >
         </v-form-designer>
-        <!-- 与 vform3 工具栏（PC/Pad/H5）同一行，位置由脚本按该行实际几何算 -->
-        <div class="ai-designer-actions" :style="actionsStyle">
-          <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
-          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
-        </div>
-        <!-- 手机端左右面板开关：桌面端由样式隐藏 -->
-        <div class="ai-designer-mobile-toggles">
-          <el-button size="small" @click="toggleMobileWidgets">组件</el-button>
-          <el-button size="small" @click="toggleMobileSettings">属性</el-button>
-        </div>
         <div v-if="aiDesigning" class="ai-design-mask">
           <div class="ai-design-mask-spinner"></div>
           <div class="ai-design-mask-text">{{ aiDesignProgress || 'AI 正在生成…' }}</div>
@@ -422,6 +421,10 @@ const onAiProgress = (msg) => {
  *  水平右边界取 `.toolbar-container` 的右边缘。 */
 const actionsStyle = ref({});
 const positionDesignerActions = () => {
+  if (window.matchMedia('(max-width: 992px)').matches) {
+    actionsStyle.value = {};
+    return;
+  }
   const wrap = document.getElementById('form-designer');
   const row = wrap?.querySelector('.left-toolbar');
   const container = wrap?.querySelector('.toolbar-container');

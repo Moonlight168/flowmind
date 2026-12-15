@@ -123,7 +123,7 @@
       @fill="handleAiFillBasic"
     />
 
-    <el-dialog :title="designer.title" v-model="designer.visible" append-to-body fullscreen :before-close="beforeCloseDesigner">
+    <el-dialog :title="designer.title" v-model="designer.visible" class="fm-bpmn-dialog" append-to-body fullscreen :before-close="beforeCloseDesigner">
       <div :class="['ai-designer-wrap', { 'ai-designer-wrap--with-panel': aiDesignVisible }]">
         <ProcessDesigner
           :key="`designer-${reloadIndex}`"
