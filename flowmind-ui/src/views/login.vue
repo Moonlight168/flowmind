@@ -76,9 +76,10 @@ const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
 
+const prefillDemo = import.meta.env.VITE_DEMO_ENABLED === 'true'
 const loginForm = ref({
   username: "admin",
-  password: "admin123",
+  password: prefillDemo ? "admin" : "admin123",
   rememberMe: false,
   code: "",
   uuid: ""
@@ -161,7 +162,7 @@ function getCookie() {
 }
 
 getCode()
-getCookie()
+if (!prefillDemo) getCookie()
 </script>
 
 <style lang='scss' scoped>
