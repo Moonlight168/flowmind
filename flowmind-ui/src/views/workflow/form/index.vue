@@ -62,9 +62,14 @@
           <span class="designer-dialog-title">{{ designer.title }}</span>
         </div>
       </template>
-      <div id="form-designer" class="ai-designer-wrap">
+      <div
+        id="form-designer"
+        class="ai-designer-wrap"
+        :class="{ 'is-widgets-open': mobileWidgetsOpen, 'is-settings-open': mobileSettingsOpen }"
+      >
         <v-form-designer
           ref="vfDesignerRef"
+          class="fm-vform-designer"
           :resetFormJson="true"
           :designer-config="designerConfig"
           v-if="designer.visible"
@@ -75,6 +80,11 @@
         <div class="ai-designer-actions" :style="actionsStyle">
           <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
           <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
+        </div>
+        <!-- 手机端左右面板开关：桌面端由样式隐藏 -->
+        <div class="ai-designer-mobile-toggles">
+          <el-button size="small" @click="toggleMobileWidgets">组件</el-button>
+          <el-button size="small" @click="toggleMobileSettings">属性</el-button>
         </div>
         <div v-if="aiDesigning" class="ai-design-mask">
           <div class="ai-design-mask-spinner"></div>
@@ -102,7 +112,7 @@
 
     <!-- 预览表单对话框 -->
     <el-dialog :title="render.title" v-model="render.visible" width="60%" append-to-body>
-      <v-form-render :form-json="{}" :form-data="{}" ref="vfRenderRef" />
+      <v-form-render class="fm-form-render" :form-json="{}" :form-data="{}" ref="vfRenderRef" />
     </el-dialog>
 
     <!-- 添加或修改流程表单对话框 -->
@@ -156,6 +166,17 @@ const designerConfig = reactive({
   toolbarMaxWidth: 800,
   formTemplates: false,
 })
+// 手机端设计器左右面板（组件/属性）默认收起，避免两条固定宽面板把小屏画布挤没
+const mobileWidgetsOpen = ref(false);
+const mobileSettingsOpen = ref(false);
+const toggleMobileWidgets = () => {
+  mobileWidgetsOpen.value = !mobileWidgetsOpen.value;
+  if (mobileWidgetsOpen.value) mobileSettingsOpen.value = false;
+};
+const toggleMobileSettings = () => {
+  mobileSettingsOpen.value = !mobileSettingsOpen.value;
+  if (mobileSettingsOpen.value) mobileWidgetsOpen.value = false;
+};
 const designer = reactive({
   visible: false,
   title: ''
@@ -418,6 +439,8 @@ const positionDesignerActions = () => {
 /** 表单设计器打开后 */
 const handleDesignerOpened = () => {
   // Dialog 完全打开后的回调，确保 DOM 已渲染
+  mobileWidgetsOpen.value = false;
+  mobileSettingsOpen.value = false;
   nextTick(positionDesignerActions);
   window.addEventListener('resize', positionDesignerActions);
   if (demoSession.value) {
@@ -429,6 +452,8 @@ const handleDesignerOpened = () => {
 /** 表单设计器关闭后 */
 const handleDesignerClosed = () => {
   window.removeEventListener('resize', positionDesignerActions);
+  mobileWidgetsOpen.value = false;
+  mobileSettingsOpen.value = false;
   initialPrompt.value = '';
   demoSession.value = null;
 };

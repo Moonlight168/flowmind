@@ -5,6 +5,12 @@
 
 $mobile-breakpoint: 992px;
 
+// 手机端专属控件：桌面端不渲染
+.process-panel-toggle,
+.ai-designer-mobile-toggles {
+  display: none;
+}
+
 @media (max-width: $mobile-breakpoint) {
   // 内容区留白
   .app-container {
@@ -70,10 +76,15 @@ $mobile-breakpoint: 992px;
     row-gap: 8px;
   }
 
-  // 弹窗、抽屉、确认框
+  // 弹窗、抽屉、确认框（全屏弹窗交给页面自己控制高度）
   .el-dialog:not(.is-fullscreen) {
     --el-dialog-width: 92vw !important;
     margin-top: 5vh !important;
+
+    .el-dialog__body {
+      max-height: 68vh;
+      overflow-y: auto;
+    }
   }
 
   .el-dialog__header,
@@ -82,13 +93,17 @@ $mobile-breakpoint: 992px;
   }
 
   .el-dialog__body {
-    max-height: 68vh;
-    overflow-y: auto;
     padding: 12px !important;
   }
 
   .el-message-box {
     width: 88vw !important;
+  }
+
+  // 弹窗里的两列表单：手机端逐项整行，避免每栏只有半屏宽
+  .el-dialog:not(.is-fullscreen) .el-row > .el-col {
+    max-width: 100% !important;
+    flex: 0 0 100% !important;
   }
 
   .el-drawer {
@@ -108,9 +123,161 @@ $mobile-breakpoint: 992px;
     font-size: 12px;
   }
 
-  // v-form-render 渲染的表单逐字段整行显示
-  .v-form-render .el-row > .el-col {
+  // 列表页顶部操作行：按钮换行，不互相挤压
+  .el-row.mb8 {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  // v-form-render 渲染的表单逐字段整行显示（组件根节点带 fm-form-render 标记）
+  .fm-form-render .el-row > .el-col {
     max-width: 100% !important;
     flex: 0 0 100% !important;
+  }
+
+  .fm-form-render {
+    .el-form-item__content {
+      min-width: 0;
+    }
+
+    .el-input,
+    .el-input-number,
+    .el-select,
+    .el-cascader,
+    .el-textarea,
+    .el-date-editor {
+      width: 100% !important;
+    }
+
+    .el-form-item {
+      margin-bottom: 14px;
+    }
+  }
+
+  // 表单底部操作按钮：换行排列，不挤成一条
+  .cu-submit,
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+
+    .el-button {
+      margin: 0;
+    }
+  }
+
+  // ---------- 流程设计器（BPMN） ----------
+  // 工具栏按钮一行放不下，改为横向滚动，避免被压缩换行成两层
+  .process-design .my-process-designer__header {
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+  }
+
+  .process-design {
+    position: relative;
+  }
+
+  // 属性面板 480px 固定宽会把画布挤没，改为覆盖式抽屉 + 右下角开关
+  .process-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    width: min(320px, 88vw) !important;
+    background: #fff;
+    box-shadow: -4px 0 16px rgba(15, 23, 42, 0.18);
+    transform: translateX(105%);
+    transition: transform 0.2s ease;
+
+    &.is-open {
+      transform: translateX(0);
+    }
+  }
+
+  .process-panel-toggle {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: #409eff;
+    color: #fff;
+    font-size: 13px;
+    box-shadow: 0 2px 8px rgba(64, 158, 255, 0.4);
+  }
+
+  // ---------- 表单设计器（vform3） ----------
+  .fm-vform-designer {
+    position: relative;
+    overflow: hidden;
+
+    // 产品宣传头最小宽度 800px，手机端只留工具栏
+    .main-header {
+      display: none !important;
+    }
+
+    .toolbar-header {
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .toolbar-container {
+      min-width: max-content;
+    }
+
+    .right-toolbar .right-toolbar-con {
+      width: auto !important;
+    }
+
+    // 左侧组件面板、右侧属性面板改为覆盖式抽屉，默认收起
+    > .el-container > .el-aside {
+      position: absolute !important;
+      top: 0;
+      bottom: 0;
+      z-index: 20;
+      width: min(300px, 86vw) !important;
+      background: #fff;
+      box-shadow: 0 0 16px rgba(15, 23, 42, 0.18);
+      transition: transform 0.2s ease;
+    }
+
+    > .el-container > .el-aside:first-of-type {
+      left: 0;
+      transform: translateX(-105%);
+    }
+
+    > .el-container > .el-aside:last-of-type {
+      right: 0;
+      transform: translateX(105%);
+    }
+  }
+
+  // vform3 自己的侧栏宽度规则带 scoped 属性，用 id 提升权重覆盖它
+  #form-designer .fm-vform-designer > .el-container > .el-aside {
+    width: min(300px, 86vw) !important;
+  }
+
+  #form-designer.is-widgets-open .fm-vform-designer > .el-container > .el-aside:first-of-type,
+  #form-designer.is-settings-open .fm-vform-designer > .el-container > .el-aside:last-of-type {
+    transform: translateX(0);
+  }
+
+  // 表单设计器右下角的组件/属性开关
+  .ai-designer-mobile-toggles {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 30;
+    display: flex;
+    gap: 8px;
   }
 }

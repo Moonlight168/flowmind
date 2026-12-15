@@ -13,7 +13,7 @@
         </div>
       </template>
       <div class="form-conf" v-if="dialog.visible">
-        <v-form-render :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
+        <v-form-render class="fm-form-render" :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
         <div class="cu-submit">
           <el-button type="primary" :loading="submitting" :disabled="submitting" @click="confirmSubmit">提交</el-button>
           <el-button type="warning" @click="confirmReset">重置</el-button>

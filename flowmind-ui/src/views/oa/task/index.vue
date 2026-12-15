@@ -1,18 +1,18 @@
 <template>
-  <div class="bg-white rounded-2xl shadow-sm border border-gray-100 min-h-[80vh] flex w-full max-w-full overflow-hidden">
-    <!-- 左侧竖向导航栏 -->
-    <div class="w-56 md:w-56 sm:w-48 border-r border-gray-100 p-4 flex-shrink-0">
-      <div class="space-y-1">
+  <div class="bg-white rounded-2xl shadow-sm border border-gray-100 min-h-[80vh] flex flex-col md:flex-row w-full max-w-full overflow-hidden">
+    <!-- 竖向导航：手机端收为一行可滑动的标签 -->
+    <div class="border-b md:border-b-0 md:border-r border-gray-100 p-3 md:p-4 md:w-56 flex-shrink-0">
+      <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:block md:space-y-1 md:overflow-visible md:px-0 md:pb-0">
         <button 
           v-for="tab in tabs" 
           :key="tab.key"
           @click="navigateToTab(tab.key)"
-          class="w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-all"
+          class="flex flex-none items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-all md:w-full md:justify-between"
           :class="route.path.endsWith(tab.key) ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'"
         >
-          <span class="flex items-center gap-3">
+          <span class="flex items-center gap-2">
             <el-icon><component :is="getIconName(tab.key)" /></el-icon>
-            <span class="w-full text-ellipsis overflow-hidden whitespace-nowrap">{{ tab.name }}</span>
+            <span>{{ tab.name }}</span>
           </span>
           <OaCountBadge :count="tab.key === 'todo' ? counts.todo : tab.key === 'claim' ? counts.claim : null" :label="tab.name" class="ml-2" />
         </button>
@@ -20,7 +20,7 @@
     </div>
 
     <!-- 右侧内容区域 -->
-    <div class="flex-1 flex flex-col p-4 sm:p-6 min-w-0 overflow-hidden">
+    <div class="flex-1 flex flex-col p-3 md:p-6 min-w-0 overflow-hidden">
       <router-view />
     </div>
   </div>

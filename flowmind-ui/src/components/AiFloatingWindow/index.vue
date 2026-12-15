@@ -4,6 +4,7 @@
       v-if="modelValue"
       ref="rootEl"
       class="fm-float-window"
+      :class="{ 'is-mobile': isMobile }"
       :style="windowStyle"
       @mousedown="bringToFront"
     >
@@ -39,8 +40,10 @@
 let zCounter = 3100
 // 与 layout 的设备断点保持一致
 const MOBILE_MAX_WIDTH = 992
-// 手机端窗口贴边留白
+// 手机端弹层左右/底部留白
 const MOBILE_GAP = 8
+// 手机端弹层高度：留出顶部页面内容，不铺满整屏
+const MOBILE_HEIGHT = '82vh'
 </script>
 
 <script setup>
@@ -73,14 +76,16 @@ const pos = reactive({ x: 0, y: 0, ready: false })
 const size = reactive({ w: props.width, h: props.height })
 const isMobile = ref(window.innerWidth < MOBILE_MAX_WIDTH)
 
-// 手机端改为贴边全屏，避免固定宽度超出视口
+// 手机端改为底部弹层：左右与底部留白、高度约 82vh，不再铺满整屏
 const windowStyle = computed(() => {
   if (isMobile.value) {
     return {
       left: MOBILE_GAP + 'px',
-      top: MOBILE_GAP + 'px',
-      width: `calc(100vw - ${MOBILE_GAP * 2}px)`,
-      height: `calc(100vh - ${MOBILE_GAP * 2}px)`,
+      right: MOBILE_GAP + 'px',
+      bottom: MOBILE_GAP + 'px',
+      top: 'auto',
+      width: 'auto',
+      height: MOBILE_HEIGHT,
       zIndex: props.zIndex ?? zIndex.value
     }
   }
@@ -219,6 +224,28 @@ onUnmounted(() => {
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+// 手机端：底部弹层，可关闭且不遮挡整屏
+.fm-float-window.is-mobile {
+  border-radius: 16px;
+  animation: fm-sheet-in 0.22s ease-out;
+
+  .fm-fw-header {
+    cursor: default;
+  }
+}
+
+@keyframes fm-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .fm-fw-header {

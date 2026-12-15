@@ -33,21 +33,28 @@ describe('AiFloatingWindow 响应式布局', () => {
     document.body.innerHTML = ''
   })
 
-  it('手机端铺满可视区域且不显示缩放手柄', async () => {
+  it('手机端以底部弹层呈现，不铺满整屏且不显示缩放手柄', async () => {
     setViewport(MOBILE_WIDTH)
     const element = await mountWindow()
+    const style = element.getAttribute('style')
 
-    expect(element.getAttribute('style')).toContain('width: calc(100vw - 16px)')
-    expect(element.getAttribute('style')).toContain('height: calc(100vh - 16px)')
+    expect(element.classList.contains('is-mobile')).toBe(true)
+    expect(style).toContain('bottom: 8px')
+    expect(style).toContain('left: 8px')
+    expect(style).toContain('right: 8px')
+    expect(style).toContain('height: 82vh')
     expect(document.body.querySelector('.fm-fw-resize')).toBeNull()
   })
 
   it('桌面端保持配置的窗口尺寸并显示缩放手柄', async () => {
     setViewport(DESKTOP_WIDTH)
     const element = await mountWindow()
+    const style = element.getAttribute('style')
 
-    expect(element.getAttribute('style')).toContain('width: 440px')
-    expect(element.getAttribute('style')).toContain('height: 600px')
+    expect(element.classList.contains('is-mobile')).toBe(false)
+    expect(style).toContain('width: 440px')
+    expect(style).toContain('height: 600px')
+    expect(style).not.toContain('82vh')
     expect(document.body.querySelector('.fm-fw-resize')).not.toBeNull()
   })
 })

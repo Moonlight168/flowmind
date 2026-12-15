@@ -5,7 +5,7 @@
         <span>发起流程</span>
       </template>
       <div class="form-conf" v-if="dialog.visible">
-        <v-form-render :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
+        <v-form-render class="fm-form-render" :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
         <div class="cu-submit">
           <el-button type="primary" @click="submit">提交</el-button>
           <el-button @click="reset">重置</el-button>
