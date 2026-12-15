@@ -19,7 +19,13 @@ FlowMind is an open-source workflow approval platform that combines visual BPMN 
 
 ## Live demo
 
-[Open the admin dashboard](https://flowmind.dpdns.org/) to sign in automatically with a read-only demo account. The dashboard introduces process categories, forms, models, and deployments. A regular account is required to configure and publish workflows.
+[Open the FlowMind demo](https://flowmind.dpdns.org/) and click **Log in** with the prefilled demo credentials, `admin` / `admin`. The demo opens the admin homepage after login and requires no CAPTCHA.
+
+- **[Try AI form design](https://flowmind.dpdns.org/process/form?demo=ai-form)** · After login, the form designer opens the AI chat and sends a two-field leave form example. Review the generated preview before applying or saving it.
+- **Admin homepage** · Explore AI-assisted design, form configuration, and workflow modeling through an employee leave example, with product screenshots and an architecture diagram.
+- **OA workspace** · Submit a leave, expense, or office purchase request, or open a sample request to try approvals and review completed tasks.
+
+The demo uses shared sample data. Please avoid entering real personal or business information.
 
 ## AI design workflow
 

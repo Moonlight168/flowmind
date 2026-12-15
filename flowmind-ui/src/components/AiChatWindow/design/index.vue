@@ -194,6 +194,10 @@ const props = defineProps({
     type: String,
     default: null
   },
+  initialPrompt: {
+    type: String,
+    default: ''
+  },
   // 宿主提供：返回画布/设计器当前最新数据，用于每轮发送前刷新基线
   getCurrentBaseline: {
     type: Function,
@@ -201,7 +205,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue', 'fill', 'preview', 'discard', 'progress', 'designing'])
+const emit = defineEmits(['update:modelValue', 'fill', 'preview', 'discard', 'progress', 'designing', 'prompt-consumed'])
 
 const visible = computed({
   get: () => props.modelValue,
@@ -605,10 +609,18 @@ watch(activeAiWindow, (kind) => {
   if (kind === 'assistant') emit('update:modelValue', false)
 })
 
-watch(visible, (val) => {
+watch(visible, async (val) => {
   if (val) {
-    restoreSession()
+    const prompt = props.initialPrompt
+    const session = flowKey.value
+    const previousInput = inputText.value
+    if (prompt) emit('prompt-consumed')
     activeAiWindow.value = 'design'
+    await restoreSession()
+    if (prompt && visible.value && session === flowKey.value && inputText.value === previousInput) {
+      inputText.value = prompt
+      await handleSend()
+    }
   } else {
     if (activeAiWindow.value === 'design') activeAiWindow.value = null
     cancelCurrentRequest()

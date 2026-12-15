@@ -1,231 +1,142 @@
-<template>
-  <div class="app-container home">
-    <el-row :gutter="20">
-      <el-col :sm="24" :lg="12" style="padding-left: 20px">
-        <h2>FlowMind 智能流程审批平台</h2>
-        <p>
-          FlowMind 是一款 AI 驱动的智能流程审批平台。用户可以通过自然语言设计流程分类、审批流程和业务表单，由 LangGraph ReAct Agent 生成可运行的 BPMN，再交给 Flowable 引擎部署执行。系统采用 Vue 3、Spring Cloud 与 FastAPI 微服务架构，并通过 Langfuse 观测 AI 调用链路。
-        </p>
-        <p>
-          <b>当前版本:</b> <span>v{{ version }}</span>
-        </p>
-        <p>
-          <el-tag type="success">智能审批平台</el-tag>
-          <el-tag type="warning" class="ml-2">AI 驱动</el-tag>
-          <el-tag type="info" class="ml-2">流式对话（SSE）</el-tag>
-        </p>
-        <p>
-          <el-button type="primary" icon="Cloudy" plain
-            @click="goTarget('https://github.com/Moonlight168/flowmind')">访问 GitHub</el-button>
-          <el-button icon="HomeFilled" plain @click="goTarget('https://gitee.com/wish168/flowmind')">访问码云</el-button>
-        </p>
-      </el-col>
+﻿<template>
+  <main class="app-container project-home">
+    <el-card shadow="never" class="intro">
+      <div class="intro-copy">
+        <span class="project-name">FlowMind</span>
+        <h1>智能流程审批平台</h1>
+        <p>把业务规则整理成可执行的审批流程。通过自然语言生成设计草案，在可视化设计器中确认表单、审批节点和流转条件，发布后由 Flowable 执行。</p>
+        <div class="intro-actions">
+          <el-button v-if="canTryDemo" type="primary" :tag="RouterLink" :to="demoRoute">快速体验 AI 表单</el-button>
+          <el-link href="https://github.com/Moonlight168/flowmind" type="primary" target="_blank" rel="noopener noreferrer">
+            查看项目源码 <span class="external-arrow" aria-hidden="true">↗</span>
+          </el-link>
+        </div>
+      </div>
+      <ol class="steps" aria-label="流程设计到执行">
+        <li v-for="step in steps" :key="step.title">
+          <el-icon class="step-icon"><component :is="step.icon" /></el-icon>
+          <div>
+            <strong>{{ step.title }}</strong>
+            <p>{{ step.description }}</p>
+          </div>
+        </li>
+      </ol>
+    </el-card>
 
-      <el-col :sm="24" :lg="12" style="padding-left: 50px">
-        <el-row>
-          <el-col :span="12">
-            <h2>技术栈</h2>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="6">
-            <h4>后端技术</h4>
-            <ul>
-              <li>Spring Boot 3.x</li>
-              <li>Spring Cloud</li>
-              <li>Flowable</li>
-              <li>Nacos</li>
-              <li>Redis</li>
-              <li>MySQL</li>
-              <li>LangChain/LangGraph</li>
-              <li>Langfuse</li>
-            </ul>
-          </el-col>
-          <el-col :span="6">
-            <h4>前端技术</h4>
-            <ul>
-              <li>Vue 3</li>
-              <li>TypeScript</li>
-              <li>Element Plus</li>
-              <li>Pinia</li>
-              <li>Axios</li>
-              <li>Tailwind CSS</li>
-              <li>BPMN-JS</li>
-            </ul>
-          </el-col>
-        </el-row>
-      </el-col>
-    </el-row>
-    <el-divider />
-    <el-row :gutter="20">
-      <el-col :xs="24" :sm="24" :md="12" :lg="8">
-        <el-card class="update-log">
-          <template v-slot:header>
-            <div class="clearfix">
-              <span>服务入口</span>
-            </div>
-          </template>
-          <div class="body">
-            <ul>
-              <li><strong>管理后台</strong> - http://localhost:18088</li>
-              <li><strong>服务监控</strong> - http://localhost:18090</li>
-              <li><strong>Nacos 控制台</strong> - http://localhost:19090/nacos</li>
-              <li><strong>MySQL / Redis</strong> - localhost:13306 / localhost:16379</li>
-              <li><strong>Langfuse</strong> - http://localhost:13001（按需启动）</li>
-              <li><strong>内部服务</strong> - Java 9001–9008、AI 8000，仅通过 Docker 网络和网关访问</li>
-            </ul>
-            <p class="mt-4">
-              <i class="el-icon-s-promotion"></i> 项目地址：<el-link href="https://gitee.com/wish168/flowmind"
-                target="_blank">gitee.com/wish168/flowmind</el-link>
-            </p>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="24" :md="12" :lg="8">
-        <el-card class="update-log">
-          <template v-slot:header>
-            <div class="clearfix">
-              <span>更新日志</span>
-            </div>
-          </template>
-          <el-collapse accordion>
-            <el-collapse-item title="v3.6.6 - 2026-09">
-              <ol>
-                <li>AI 悬浮窗组件统一（AiFloatingWindow），助手/设计多场景复用与拖拽缩放</li>
-                <li>AI 消息流式输出（SSE）与同步生成器桥接，聊天历史按用户隔离</li>
-                <li>接入 Langfuse 全链路监控与黄金数据集评测</li>
-                <li>提示词版本管理与灰度发布（Markdown 化管理）</li>
-                <li>统一模型降级，支持多供应商/多模型自动切换</li>
-                <li>增量 AI 设计校验、BPMN 基线反解析与会话/版本历史隔离</li>
-                <li>AI 服务安全加固：JWT 校验、启动脚本一键启停全套服务</li>
-              </ol>
-            </el-collapse-item>
-            <el-collapse-item title="v2.1.0 - 2026-06">
-              <ol>
-                <li>React 模式 Agent 架构，支持智能追问</li>
-                <li>BPMN 设计与验证工具链</li>
-                <li>适配器层简化优化</li>
-              </ol>
-            </el-collapse-item>
-            <el-collapse-item title="v2.0.0 - 2026-05">
-              <ol>
-                <li>AI 设计功能：智能生成分类、流程、表单</li>
-                <li>多轮对话持续优化设计</li>
-                <li>多模型支持：Qwen、vLLM、Doubao</li>
-              </ol>
-            </el-collapse-item>
-            <el-collapse-item title="v1.0.0 - 2025-12">
-              <ol>
-                <li>OA 工作台全新改版</li>
-                <li>待办/已办/待签等功能完善</li>
-                <li>集成 Flowable 引擎</li>
-                <li>实现草稿箱功能</li>
-                <li>基础审批流程</li>
-              </ol>
-            </el-collapse-item>
-          </el-collapse>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :sm="24" :md="12" :lg="8">
-        <el-card class="update-log">
-          <template v-slot:header>
-            <div class="clearfix">
-              <span>功能特性</span>
-            </div>
-          </template>
-          <div class="body">
-            <ul>
-              <li>悬浮式 AI 助手：随时随地唤起，多窗口复用</li>
-              <li>AI 流式对话（SSE）：逐字输出、可中断</li>
-              <li>AI 多轮追问：主动询问细节完善设计</li>
-              <li>AI 设计分类：自然语言描述自动生成流程分类</li>
-              <li>AI 设计流程：自动生成 BPMN 流程结构</li>
-              <li>AI 设计表单：自动生成 v-form-designer 表单</li>
-              <li>多模型支持：Qwen / DeepSeek / vLLM，自动降级切换</li>
-              <li>BPMN-JS 可视化流程设计器</li>
-              <li>可视化表单设计器与完整权限管理</li>
-            </ul>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-  </div>
+    <el-card shadow="never" class="example">
+      <template #header>
+        <h2>示例流程 · 员工请假审批</h2>
+      </template>
+      <div class="example-grid">
+        <div class="example-copy">
+          <h3>把审批规则写成一句话</h3>
+          <blockquote>请假申请需要填写请假类型、起止时间和事由，由直属主管和部门负责人依次审批。</blockquote>
+          <p>AI 将描述拆成表单字段和审批节点。设计人员可以检查字段、办理人和连线，预览变更后再应用。</p>
+          <p>发布时一并保存流程定义和表单快照。后续可以调整新的设计版本，历史申请仍可查看提交时使用的表单。</p>
+        </div>
+        <el-tabs v-model="activePreview" class="previews">
+          <el-tab-pane v-for="preview in previews" :key="preview.key" :name="preview.key" :label="preview.label" lazy>
+            <figure>
+              <el-image :src="preview.image" :alt="preview.caption" fit="contain"
+                :preview-src-list="[preview.image]" preview-teleported />
+              <figcaption>{{ preview.caption }}。点击查看大图。</figcaption>
+            </figure>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+    </el-card>
+
+    <el-card shadow="never" class="architecture">
+      <template #header><h2>系统架构</h2></template>
+      <dl>
+        <div v-for="layer in layers" :key="layer.title">
+          <dt>{{ layer.title }}</dt>
+          <dd class="stack">{{ layer.stack }}</dd>
+          <dd>{{ layer.description }}</dd>
+        </div>
+      </dl>
+      <figure class="architecture-image">
+        <el-image :src="architecture" alt="FlowMind 前端、Java 微服务、AI 服务和基础设施架构图"
+          fit="contain" loading="lazy" :preview-src-list="[architecture]" preview-teleported />
+        <figcaption>系统架构图。点击查看大图。</figcaption>
+      </figure>
+    </el-card>
+  </main>
 </template>
 
 <script setup name="Index">
-const version = ref('3.6.6')
+import { ChatDotRound, CircleCheck, Connection } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { checkPermi } from '@/utils/permission'
+import { FORM_DEMO_PATH, FORM_DEMO_QUERY } from '@/utils/formDemo'
+import form from '@/assets/images/project-home/ai-form-design.png'
+import flow from '@/assets/images/project-home/ai-flow-design.png'
+import architecture from '@/assets/images/project-home/flowmind-architecture-current.png'
 
-function goTarget(url) {
-  window.open(url, '__blank')
-}
+const activePreview = ref('flow')
+const router = useRouter()
+const demoRoute = { path: FORM_DEMO_PATH, query: FORM_DEMO_QUERY }
+const canTryDemo = computed(() => checkPermi(['workflow:form:add']) &&
+  router.getRoutes().some(route => route.path === FORM_DEMO_PATH))
+const previews = [
+  { key: 'flow', label: '流程设计', image: flow, caption: 'BPMN 设计器中的审批节点与 AI 变更预览' },
+  { key: 'form', label: '表单设计', image: form, caption: '表单设计器中的字段配置与 AI 变更预览' }
+]
+
+const steps = [
+  { icon: ChatDotRound, title: '描述需求', description: '说明谁来申请、需要填写什么，以及什么情况下由谁审批。' },
+  { icon: CircleCheck, title: '预览并确认', description: '查看 AI 生成的表单字段和流程节点，按业务要求调整。' },
+  { icon: Connection, title: '发布和执行', description: '确认后部署流程定义与表单快照，审批实例沿已发布的版本运行。' }
+]
+
+const layers = [
+  { title: '交互前端', stack: 'Vue 3 · Element Plus · BPMN.js', description: '提供流程和表单设计器、管理后台与 OA 工作台。' },
+  { title: '审批服务', stack: 'Spring Cloud · Flowable', description: '负责流程部署、实例执行、任务流转及业务权限。' },
+  { title: 'AI 设计服务', stack: 'FastAPI · LangGraph', description: '识别设计意图，编排生成与校验，并流式返回设计进度。' }
+]
 </script>
 
-<style scoped lang="scss">
-.home {
-  blockquote {
-    padding: 10px 20px;
-    margin: 0 0 20px;
-    font-size: 17.5px;
-    border-left: 5px solid #eee;
-  }
-
-  hr {
-    margin-top: 20px;
-    margin-bottom: 20px;
-    border: 0;
-    border-top: 1px solid #eee;
-  }
-
-  .col-item {
-    margin-bottom: 20px;
-  }
-
-  ul {
-    padding: 0;
-    margin: 0;
-  }
-
-  font-family: "open sans",
-  "Helvetica Neue",
-  Helvetica,
-  Arial,
-  sans-serif;
-  font-size: 13px;
-  color: #676a6c;
-  overflow-x: hidden;
-
-  ul {
-    list-style-type: none;
-  }
-
-  h4 {
-    margin-top: 0px;
-  }
-
-  h2 {
-    margin-top: 10px;
-    font-size: 26px;
-    font-weight: 100;
-  }
-
-  p {
-    margin-top: 10px;
-
-    b {
-      font-weight: 700;
-    }
-  }
-
-  .update-log {
-    ol {
-      display: block;
-      list-style-type: decimal;
-      margin-block-start: 1em;
-      margin-block-end: 1em;
-      margin-inline-start: 0;
-      margin-inline-end: 0;
-      padding-inline-start: 40px;
-    }
-  }
+<style scoped>
+.project-home { display: grid; gap: 16px; }
+.intro :deep(.el-card__body) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 70px);
+  align-items: center;
+  padding: clamp(20px, 4vw, 44px);
+}
+.project-name { color: var(--el-color-primary); font-weight: 650; font-size: 14px; }
+h1, h2, h3, p, dl, dd, figure, blockquote { margin: 0; }
+h1 { margin: 8px 0 12px; color: var(--el-text-color-primary); font-size: clamp(24px, 3vw, 38px); line-height: 1.25; }
+h2 { font-size: 17px; font-weight: 650; }
+h3 { font-size: 16px; line-height: 1.5; font-weight: 650; }
+.intro-copy p { max-width: 36em; margin-bottom: 18px; }
+.intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+p, dd { color: var(--el-text-color-secondary); line-height: 1.8; font-size: 14px; }
+.external-arrow { margin-left: 4px; }
+.steps { margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; }
+.steps li + li { border-top: 1px solid var(--el-border-color-lighter); }
+.steps strong, dt { display: block; margin-bottom: 4px; color: var(--el-text-color-primary); font-weight: 650; }
+.step-icon { display: grid; flex: none; place-items: center; height: 34px; width: 34px; border-radius: var(--el-border-radius-base); color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-size: 17px; }
+dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+dl > div + div { border-left: 1px solid var(--el-border-color-lighter); padding-left: 18px; }
+.stack { margin-bottom: 5px; color: var(--el-color-primary); font-weight: 500; }
+.example-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; gap: clamp(16px, 3vw, 36px); }
+.example-copy { display: grid; gap: 14px; padding-top: 10px; }
+blockquote { border-left: 3px solid var(--el-color-primary); background: var(--el-color-primary-light-9); border-radius: 0 var(--el-border-radius-base) var(--el-border-radius-base) 0; padding: 12px 14px; font-size: 14px; line-height: 1.75; color: var(--el-text-color-primary); }
+.previews { min-width: 0; }
+figure .el-image { display: block; overflow: hidden; border: 1px solid var(--el-border-color-light); border-radius: var(--el-border-radius-base); background: #fff; }
+figcaption { padding-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+.architecture-image { margin: 20px 0 0; }
+.architecture-image .el-image { max-width: 1050px; }
+@media (max-width: 850px) {
+  .intro :deep(.el-card__body) { grid-template-columns: 1fr; gap: 12px; }
+  .example-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  dl { grid-template-columns: 1fr; gap: 12px; }
+  dl > div + div { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--el-border-color-lighter); }
 }
 </style>

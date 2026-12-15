@@ -69,6 +69,7 @@ import { getCodeImg } from "@/api/login"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
+import { loginDestination } from '@/utils/formDemo'
 
 const title = import.meta.env.VITE_APP_TITLE
 const userStore = useUserStore()
@@ -76,9 +77,10 @@ const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
 
+const prefillDemo = import.meta.env.VITE_DEMO_ENABLED === 'true'
 const loginForm = ref({
   username: "admin",
-  password: "admin123",
+  password: prefillDemo ? "admin" : "admin123",
   rememberMe: false,
   code: "",
   uuid: ""
@@ -126,8 +128,8 @@ function handleLogin() {
           }
           return acc
         }, {})
-        //router.push({ path: redirect.value || "/", query: otherQueryParams })
-         router.push({ path: /*redirect.value ||*/ "/oa/workplace", query: otherQueryParams })
+        const target = loginDestination(redirect.value)
+        router.push({ ...target, query: { ...otherQueryParams, ...target.query } })
       }).catch(() => {
         loading.value = false
         // 重新获取验证码
@@ -161,7 +163,7 @@ function getCookie() {
 }
 
 getCode()
-getCookie()
+if (!prefillDemo) getCookie()
 </script>
 
 <style lang='scss' scoped>

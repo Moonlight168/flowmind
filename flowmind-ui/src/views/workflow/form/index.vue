@@ -89,12 +89,15 @@
       v-model="aiDesignVisible"
       designType="form"
       :formData="form"
+      :session-id="demoSession"
+      :initial-prompt="initialPrompt"
       :get-current-baseline="getCurrentBaseline"
       @preview="handleAiPreview"
       @discard="discardAiPreview"
       @fill="handleAiFill"
       @designing="onAiDesigning"
       @progress="onAiProgress"
+      @prompt-consumed="initialPrompt = ''"
     />
 
     <!-- 预览表单对话框 -->
@@ -127,8 +130,13 @@ import { listForm, addForm, updateForm, getForm, delForm } from "@/api/workflow/
 import AiChatWindow from "@/components/AiChatWindow/index.vue";
 import useUserStore from "@/store/modules/user";
 import { watch, onUnmounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { FORM_DEMO_PROMPT, isFormDemo } from '@/utils/formDemo';
+import { checkPermi } from '@/utils/permission';
 
 const { proxy } = getCurrentInstance();
+const route = useRoute();
+const router = useRouter();
 
 const formList = ref([]);
 const loading = ref(true);
@@ -157,6 +165,8 @@ const aiPreviewData = ref(null);
 const aiDesignDialogRef = ref();
 const aiDesigning = ref(false);
 const aiDesignProgress = ref('');
+const demoSession = ref(null);
+const initialPrompt = ref('');
 const skipDesignerCloseConfirm = ref(false);
 const userStore = useUserStore();
 const render = reactive({
@@ -410,11 +420,17 @@ const handleDesignerOpened = () => {
   // Dialog 完全打开后的回调，确保 DOM 已渲染
   nextTick(positionDesignerActions);
   window.addEventListener('resize', positionDesignerActions);
+  if (demoSession.value) {
+    initialPrompt.value = FORM_DEMO_PROMPT;
+    handleAiDesign();
+  }
 };
 
 /** 表单设计器关闭后 */
 const handleDesignerClosed = () => {
   window.removeEventListener('resize', positionDesignerActions);
+  initialPrompt.value = '';
+  demoSession.value = null;
 };
 
 const beforeCloseDesigner = (done) => {
@@ -453,6 +469,15 @@ watch(() => designer.visible, (val) => {
     aiDesignProgress.value = '';
   }
 });
+
+watch(() => route.fullPath, () => {
+  if (!isFormDemo(route) || designer.visible || !checkPermi(['workflow:form:add'])) return;
+  const { demo, ...query } = route.query;
+  const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  demoSession.value = `demo_${id}`;
+  handleAdd();
+  router.replace({ path: route.path, query, hash: route.hash });
+}, { immediate: true });
 
 getList();
 </script>
