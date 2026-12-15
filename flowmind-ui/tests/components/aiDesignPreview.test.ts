@@ -5,6 +5,7 @@ import { designStream, rollbackDesignState } from '@/api/workflow/design'
 import { addForm } from '@/api/workflow/form'
 import { activeAiWindow } from '@/utils/aiWindow'
 import useUserStore from '@/store/modules/user'
+import { FORM_DEMO_PROMPT } from '@/utils/formDemo'
 
 vi.mock('@/store/modules/user', async () => {
   const { reactive } = await import('vue')
@@ -55,6 +56,32 @@ async function openPreview() {
 }
 
 describe('AI 设计窗口应用预览', () => {
+  it('打开快速体验时只发送一次示例，生成预览时不保存表单', async () => {
+    const formData = { widgetList: [{ type: 'input' }, { type: 'textarea' }], formConfig: {} }
+    vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
+      onEvent({ type: 'done', status: 'ready', form_data: formData })
+    })
+    const wrapper = mount(DesignWindow, {
+      props: { modelValue: false, designType: 'form', sessionId: 'demo_test' },
+      global: { stubs: { AiFloatingWindow: { template: '<div><slot /></div>' } } }
+    })
+    await wrapper.setProps({ modelValue: true, initialPrompt: FORM_DEMO_PROMPT })
+    await flushPromises()
+    expect(designStream).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(designStream).mock.calls[0][1]).toMatchObject({
+      user_input: FORM_DEMO_PROMPT,
+      thread_id: 'demo_test'
+    })
+    expect(wrapper.emitted('prompt-consumed')).toHaveLength(1)
+    expect(wrapper.emitted('preview')).toEqual([[formData]])
+    expect(addForm).not.toHaveBeenCalled()
+    await wrapper.setProps({ modelValue: false, initialPrompt: '' })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    expect(designStream).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('切换账号隔离记录、版本和未完成的应用', async () => {
     const { wrapper, resolve } = await openPreview()
     const oldKeys = Object.keys(localStorage).filter(key => key.startsWith('ai_design_'))

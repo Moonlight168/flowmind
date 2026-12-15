@@ -69,6 +69,7 @@ import { getCodeImg } from "@/api/login"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
+import { loginDestination } from '@/utils/formDemo'
 
 const title = import.meta.env.VITE_APP_TITLE
 const userStore = useUserStore()
@@ -127,8 +128,8 @@ function handleLogin() {
           }
           return acc
         }, {})
-        const target = redirect.value === '/index' ? '/index' : '/oa/workplace'
-        router.push({ path: target, query: otherQueryParams })
+        const target = loginDestination(redirect.value)
+        router.push({ ...target, query: { ...otherQueryParams, ...target.query } })
       }).catch(() => {
         loading.value = false
         // 重新获取验证码
