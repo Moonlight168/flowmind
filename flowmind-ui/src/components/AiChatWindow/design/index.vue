@@ -994,6 +994,7 @@ async function applyPreview() {
       pendingPreview.value = null
       previewBaseline.value = null
       previewCollapsed.value = false
+      emit('update:modelValue', false)
     })
   } catch (e) {
     console.error('创建依赖实体失败:', e)
