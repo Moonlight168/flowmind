@@ -1,75 +1,41 @@
-<p align="center">
-	<img alt="logo" src="https://oscimg.oschina.net/oscnet/up-b99b286755aef70355a7084753f89cdb7c9.png">
-</p>
-<h1 align="center" style="margin: 30px 0 30px; font-weight: bold;">FlowMind</h1>
-<h4 align="center">基于 RuoYi-Cloud + Flowable 的智能工作流管理系统</h4>
-<p align="center">
-  <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
-</p>
-<p align="center">
-	<a href="https://gitee.com/wish168/flowmind"><img src="https://img.shields.io/badge/FlowMind-v3.6.6-brightgreen.svg"></a>
-	<a href="https://github.com/Moonlight168/flowmind"><img src="https://img.shields.io/github/stars/Moonlight168/flowmind?style=flat"></a>
-	<a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-</p>
+# FlowMind
+
+![FlowMind：AI 辅助工作流设计，基于 Spring Cloud、Flowable 和 LangGraph](./assets/diagrams/flowmind-readme-cover.svg)
+
+FlowMind 是一个 **AI 辅助审批设计系统**。业务人员可以用自然语言生成可编辑的表单和 BPMN 审批流程模型，在设计器里预览、调整，确认后再发布。发布后的审批由 Flowable 执行。
+
+**[打开在线演示 ↗](https://flowmind.dpdns.org/)** · [看演示图](#演示图) · [系统架构](#系统架构) · [快速开始](#快速开始) · [English](./README_EN.md)
 
 ## 在线演示
 
-<p align="center">
-  <a href="https://flowmind.dpdns.org/" target="_blank">
-    <img src="https://img.shields.io/badge/%F0%9F%9A%80%20%E7%AB%8B%E5%8D%B3%E4%BD%93%E9%AA%8C%20FlowMind%20%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-2563EB?style=for-the-badge" alt="🚀 立即体验 FlowMind 在线演示" height="44" />
-  </a>
-</p>
+登录页已预填演示账号（`admin / admin`）。演示站共用示例数据，请勿录入真实个人信息或业务资料。
 
-<p align="center">
-  演示地址：<a href="https://flowmind.dpdns.org/"><b>https://flowmind.dpdns.org/</b></a>
-</p>
-
-| 🔑 演示账号 | 🔒 演示密码 |
-| :---------: | :---------: |
-|   `admin`   |   `admin`   |
-
-> 演示站无需验证码，登录页已预填演示账号，点击「登录」即可进入后台首页。演示站使用共享示例数据，请勿填写真实个人信息或业务资料。
-
-**快速入口**
-
-| 入口 | 说明 |
-| --- | --- |
-| [🏠 进入后台首页](https://flowmind.dpdns.org/index) | 通过员工请假案例了解 AI 辅助设计、表单配置和流程建模，查看真实界面截图与系统架构图。 |
-| [⚡ 快速体验 AI 表单](https://flowmind.dpdns.org/process/form?demo=ai-form) | 登录后打开新表单和 AI 聊天，自动发送两字段请假表单示例。可直接查看生成预览，确认后再应用或保存。 |
-| [📋 进入 OA 工作台](https://flowmind.dpdns.org/oa/workplace) | 可以发起请假、费用报销和办公采购申请，也可以打开已有示例，体验待办审批并查看已办记录。 |
-
-## 项目简介
-
-FlowMind 是一款**智能流程审批系统**，集成 AI 能力实现智能意图识别、流程自动生成和审批意见智能推荐。系统采用微服务架构，包含三个主要子项目：
-
-| 子项目                     | 技术栈                  | 端口    | 职责                            |
-| -------------------------- | ----------------------- | ------- | ------------------------------- |
-| **flowmind-ui**      | Vue 3 + Element Plus    | 18088（容器内 88/80） | 用户界面、AI 助手、审批中心     |
-| **flowmind-cloud**   | Spring Cloud + Flowable | 9001-9007 | 业务逻辑、Flowable 流程引擎（网关 9001） |
-| **flowmind-ai-flow** | FastAPI + LangGraph     | 8000    | AI 意图识别、流程设计、表单生成 |
-
-## 系统架构
-
-![FlowMind 系统架构](./assets/diagrams/flowmind-architecture-current.png)
-
-> FlowMind 由 Vue 3 前端、Java 微服务和 FastAPI AI 服务协同组成，统一接入流程引擎与基础设施，支持从设计、部署到审批执行的完整链路。
-
-## 技术栈
-
-| 层级     | 技术                                                    |
-| -------- | ------------------------------------------------------- |
-| 前端     | Vue 3 / Element Plus / Vite / BPMN-JS / v-form-designer |
-| 后端     | Spring Boot 3.x / Spring Cloud / Flowable 6.x / Nacos   |
-| AI       | FastAPI / LangChain / LangGraph / Redis                 |
-| 基础设施 | MySQL / Redis / Docker                                  |
+- **[体验 AI 表单](https://flowmind.dpdns.org/process/form?demo=ai-form)**：登录后会打开表单设计器，并自动发送一个两字段的请假示例。可以先看变更预览，再决定是否应用。
+- **[浏览后台首页](https://flowmind.dpdns.org/index)**：从员工请假示例了解表单、流程模型和发布之间的关系。
+- **[体验 OA 工作台](https://flowmind.dpdns.org/oa/workplace)**：发起请假、报销或采购申请，也可以打开示例查看待办和审批记录。
 
 ## 演示图
 
-### AI 设计闭环
+<a name="3-表单设计"></a>
 
-FlowMind 将自然语言需求拆解为可执行的设计步骤。基本信息、表单字段、流程节点和运行配置都可以由 AI 协助生成，再由用户确认和调整。
+### 表单设计
 
-#### 1. 流程分类设计
+用对话生成表单字段，应用前先看变更，应用后仍可编辑字段、校验和布局。
+
+[![FlowMind 表单设计与变更预览](./assets/demos/ai-form-design.png)](./assets/demos/ai-form-design.png)
+
+<a name="4-流程设计"></a>
+
+### 流程模型设计
+
+用自然语言描述审批人、条件和分支，生成可编辑的 BPMN 流程模型，再到画布修改节点和表单绑定。
+
+[![FlowMind 流程模型设计与变更预览](./assets/demos/ai-flow-design.png)](./assets/demos/ai-flow-design.png)
+
+<details>
+<summary>查看更多截图：流程分类、基本信息、OA 工作台和流程管理</summary>
+
+#### 流程分类设计
 
 根据业务主题生成分类名称、编码和说明，并在应用前展示字段变更。
 
@@ -77,7 +43,7 @@ FlowMind 将自然语言需求拆解为可执行的设计步骤。基本信息�
   <img src="./assets/demos/ai-category-design.png" alt="AI 流程分类设计" width="960" />
 </p>
 
-#### 2. 基本信息生成
+#### 基本信息生成
 
 输入业务描述后，AI 自动整理流程分类、名称和标识等基础信息，减少重复录入。
 
@@ -85,86 +51,60 @@ FlowMind 将自然语言需求拆解为可执行的设计步骤。基本信息�
   <img src="./assets/demos/ai-basic-info-design.png" alt="AI 生成流程基本信息" width="960" />
 </p>
 
-#### 3. 表单设计
-
-根据业务描述生成可编辑表单，字段、校验和布局仍可在表单设计器中继续调整。
-
-<p align="center">
-  <img src="./assets/demos/ai-form-design.png" alt="AI 表单设计与变更预览" width="960" />
-</p>
-
-#### 4. 流程设计
-
-用自然语言描述审批路径，AI 生成 BPMN 节点、审批人、表单绑定等配置，并在画布中继续编辑。
-
-<p align="center">
-  <img src="./assets/demos/ai-flow-design.png" alt="AI 流程设计与变更预览" width="960" />
-</p>
-
-### OA 工作台
+#### OA 工作台
 
 <table>
     <tr>
-        <td><img src="./flowmind-ui/src/assets/images/README/工作台.png" alt="工作台" width="100%"/><br/><div style="text-align: center;">工作台</div></td>
-        <td><img src="./flowmind-ui/src/assets/images/README/流程发起.png" alt="流程发起" width="100%"/><br/><div style="text-align: center;">流程发起</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/工作台.png" alt="工作台" width="100%"/><br/><div align="center">工作台</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/流程发起.png" alt="流程发起" width="100%"/><br/><div align="center">流程发起</div></td>
     </tr>
     <tr>
-        <td><img src="./flowmind-ui/src/assets/images/README/审批中心待办事项.png" alt="审批中心" width="100%"/><br/><div style="text-align: center;">审批中心</div></td>
-        <td><img src="./flowmind-ui/src/assets/images/README/我的流程.png" alt="我的流程" width="100%"/><br/><div style="text-align: center;">我的流程</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/审批中心待办事项.png" alt="审批中心" width="100%"/><br/><div align="center">审批中心</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/我的流程.png" alt="我的流程" width="100%"/><br/><div align="center">我的流程</div></td>
     </tr>
     <tr>
-        <td><img src="./flowmind-ui/src/assets/images/README/草稿箱.png" alt="草稿箱" width="100%"/><br/><div style="text-align: center;">草稿箱</div></td>
-        <td><img src="./flowmind-ui/src/assets/images/README/个人信息.png" alt="个人信息" width="100%"/><br/><div style="text-align: center;">个人信息</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/草稿箱.png" alt="草稿箱" width="100%"/><br/><div align="center">草稿箱</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/个人信息.png" alt="个人信息" width="100%"/><br/><div align="center">个人信息</div></td>
     </tr>
 </table>
 
-### 流程管理
+#### 流程管理
 
 后台管理端提供流程分类、模型设计、部署发布和表单维护能力。
 
 <table>
     <tr>
-        <td><img src="./flowmind-ui/src/assets/images/README/流程分类.png" alt="流程分类" width="100%"/><br/><div style="text-align: center;">流程分类</div></td>
-        <td><img src="./flowmind-ui/src/assets/images/README/流程设计.png" alt="流程设计" width="100%"/><br/><div style="text-align: center;">流程设计</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/流程分类.png" alt="流程分类" width="100%"/><br/><div align="center">流程分类</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/流程设计.png" alt="流程设计" width="100%"/><br/><div align="center">流程设计</div></td>
     </tr>
     <tr>
-        <td><img src="./flowmind-ui/src/assets/images/README/流程部署.png" alt="流程部署" width="100%"/><br/><div style="text-align: center;">流程部署</div></td>
-        <td><img src="./flowmind-ui/src/assets/images/README/表单编辑.png" alt="表单编辑" width="100%"/><br/><div style="text-align: center;">表单编辑</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/流程部署.png" alt="流程部署" width="100%"/><br/><div align="center">流程部署</div></td>
+        <td><img src="./flowmind-ui/src/assets/images/README/表单编辑.png" alt="表单编辑" width="100%"/><br/><div align="center">表单编辑</div></td>
     </tr>
 </table>
 
+</details>
+
 ## 核心特性
 
-### AI 智能设计
+| 能力 | 用途 |
+| --- | --- |
+| **对话式设计** | 从自然语言生成分类、表单和 BPMN 2.0 流程模型，在提交前预览变更 |
+| **Agent 工具调用** | 查询现有分类、角色、表单和模型；信息不全时追问，生成后校验结构化结果 |
+| **多轮编辑** | 保存对话历史，支持继续或删除对话，也可跳回对应设计页面 |
+| **审批工作台** | 统一查看待办、已办、待签收和我发起的流程；支持申请草稿及审批轨迹 |
 
-通过自然语言描述，自动生成流程分类、BPMN 流程结构和用户表单：
+## 系统架构
 
-| 功能                  | 说明                                          |
-| --------------------- | --------------------------------------------- |
-| **AI 设计分类** | 自然语言描述 → 自动生成流程分类              |
-| **AI 设计流程** | 业务需求描述 → 自动生成 BPMN 2.0 流程        |
-| **AI 设计表单** | 表单内容描述 → 自动生成 v-form-designer 表单 |
-| **ReAct 模式** | 基于 ReAct 架构的智能 Agent，支持多轮追问     |
-| **追问优化**    | AI 主动询问细节，持续优化设计结果直到满意    |
+![FlowMind 系统架构](./assets/diagrams/flowmind-architecture-current.png)
 
-### ReAct 模式 Agent
+| 子项目 | 技术栈 | 职责 |
+| --- | --- | --- |
+| [flowmind-ui](./flowmind-ui/README.md) | Vue 3 · Element Plus · BPMN-JS | 表单设计器、流程画布和审批工作台 |
+| [flowmind-cloud](./flowmind-cloud/README.md) | Spring Boot · Spring Cloud · Flowable | Java 业务服务、模型发布与审批执行 |
+| [flowmind-ai-flow](./flowmind-ai-flow/README.md) | FastAPI · LangChain · LangGraph | 意图识别、工具调用、表单和流程模型生成 |
 
-- **智能推理**：分析用户意图并规划执行步骤
-- **工具调用**：查询实际分类、表单、角色和模型后生成变更
-- **追问机制**：主动询问缺失信息，逐步完善设计
-- **结果验证**：在应用前校验结构化操作和生成结果
-
-### 全局 AI 助手
-
-- 对话历史自动保存
-- 支持查看、继续和删除对话
-- 一键跳转到对应设计页面
-
-### 审批中心与草稿箱
-
-- 统一管理待办、已办、待签收和我发起的流程
-- 支持申请草稿保存、恢复、删除和提交
-- 查看流程运行轨迹与完整审批记录
+项目基于 **RuoYi-Cloud**，使用 Nacos 做服务注册、MySQL 存储业务数据、Redis 保存会话状态。
 
 ## 快速开始
 
@@ -253,21 +193,7 @@ poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 ## 项目仓库
 
-| 平台             | 地址                                     |
-| ---------------- | ---------------------------------------- |
-| **GitHub** | https://github.com/Moonlight168/flowmind |
-| **Gitee**  | https://gitee.com/wish168/flowmind       |
+[GitHub](https://github.com/Moonlight168/flowmind) · [Gitee](https://gitee.com/wish168/flowmind)
 
-## 子项目详情
+基于 [RuoYi-Cloud](https://gitee.com/y_project/RuoYi-Cloud) 扩展开发，遵循 [MIT License](./LICENSE)。
 
-| 项目                                          | 描述                              |
-| --------------------------------------------- | --------------------------------- |
-| [flowmind-ui](./flowmind-ui/README.md)           | 前端项目，Vue 3 + Element Plus    |
-| [flowmind-cloud](./flowmind-cloud/README.md)     | 后端项目，Spring Cloud + Flowable |
-| [flowmind-ai-flow](./flowmind-ai-flow/README.md) | AI 服务，FastAPI + LangGraph      |
-
----
-
-基于 [RuoYi-Cloud](https://gitee.com/y_project/RuoYi-Cloud) 扩展开发，遵循 [MIT License](./LICENSE) 开源协议。
-
-**最后更新**: 2026-10-14
