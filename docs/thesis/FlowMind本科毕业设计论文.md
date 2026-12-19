@@ -1,4 +1,4 @@
-# 基于大语言模型的智能流程审批系统设计与实现
+# 面向审批业务的流程和表单智能生成系统设计与实现
 
 ## 本科毕业设计（论文）
 
@@ -18,9 +18,9 @@
 
 传统审批系统通常依赖业务管理员在可视化设计器中手工配置流程节点、顺序流、审批角色和动态表单。该方式虽然具有较强的确定性，但对 BPMN 语法和流程引擎知识要求较高，当业务规则频繁调整时还会产生较大的沟通与维护成本。大语言模型能够理解自然语言需求，却具有输出概率性和事实幻觉问题，若直接生成完整 BPMN XML 或表单 JSON，容易造成节点遗漏、引用错误和已有设计被覆盖。
 
-针对上述问题，本文设计并实现了 FlowMind 智能流程审批系统。系统采用 Vue 3、Spring Cloud、Flowable、FastAPI 与 LangGraph 构成的前后端分离微服务架构，支持流程分类、流程模型、动态表单、流程部署、任务审批、草稿和全局 AI 助手等功能。在 AI 设计链路中，本文提出一种面向流程领域的增量操作方法：大语言模型不直接重写完整模型，而是输出新增、修改、删除、移动等结构化操作；服务端在原设计副本上应用操作，并依次完成 Pydantic 结构校验、BPMN/VForm3 语法校验和业务规则校验。系统通过 ReAct 工具调用查询真实分类、角色、表单和流程模型，降低业务数据幻觉；通过 `prepare → design → review → format` 状态机实现错误反馈和有限重试；通过 Redis checkpoint 保持多轮会话，通过 SSE 提供进度和 token 流式响应。候选结果只有在校验通过后才进入变更预览，用户确认后才应用，失败时保留原设计。
+针对上述问题，本文设计并实现了 FlowMind 智能流程审批系统。系统采用 Vue 3、Spring Cloud、Flowable、FastAPI 与 LangGraph 构成的前后端分离微服务架构，支持流程分类、流程模型、动态表单、流程部署、任务审批、草稿和全局 AI 助手等功能。在 AI 设计链路中，本文提出一种面向流程领域的增量操作方法：大语言模型不直接重写完整模型，而是输出新增、修改、删除、移动等结构化操作；服务端在原设计副本上应用操作，并依次完成 Pydantic 结构校验、BPMN/VForm3 语法校验和业务规则校验。系统通过 ReAct 工具调用查询真实分类、角色、表单和流程模型，降低业务数据幻觉；通过 `prepare → design → review → format` 状态机实现错误反馈和有限重试；通过 Redis checkpoint 保持多轮会话，通过 SSE 提供进度和 token 流式响应。候选结果只有在校验通过后才进入变更预览，用户确认后才应用，生成或校验失败时保留原设计。
 
-为提高系统可维护性，本文还实现了统一模型 Provider 降级、Markdown 提示词版本及灰度发布、Langfuse 全链路追踪，以及支持按设计窗口和稳定用例执行的数据集评测。评测覆盖分类、流程基本信息、表单和流程模型四类设计场景，记录多轮输出及状态结果。该系统验证了将概率性生成能力置于确定性软件约束和人工确认机制之中的可行性，可为中小型组织的智能审批和低代码流程设计提供参考。
+为提高系统可维护性，本文还实现了统一模型 Provider 降级、Markdown 提示词版本及灰度发布、Langfuse 全链路追踪，以及支持按设计窗口和稳定用例执行的数据集评测。评测数据集覆盖分类、流程基本信息、表单和流程模型四类设计场景。当前版本通过 AI 服务 275 项单元与集成测试及前端 30 项自动化测试，验证了增量设计、规则校验、接口契约和预览交互。真实模型业务正确率与跨服务审批验收仍需在具备完整依赖的环境中测量。
 
 **关键词：** 大语言模型；智能审批；BPMN；LangGraph；Flowable；增量设计；可观测性
 
@@ -28,9 +28,9 @@
 
 Traditional workflow approval systems require administrators to manually configure process nodes, sequence flows, approval roles, and dynamic forms in visual designers. Although this approach is deterministic, it requires knowledge of BPMN and workflow engines and incurs considerable communication and maintenance costs when business rules change frequently. Large language models can understand natural-language requirements, but their probabilistic outputs and hallucinations make direct generation of complete BPMN XML or form JSON unsafe, potentially causing missing nodes, invalid references, and unintended overwrites.
 
-This thesis designs and implements FlowMind, an intelligent workflow approval system based on a separated microservice architecture using Vue 3, Spring Cloud, Flowable, FastAPI, and LangGraph. The system supports workflow categories, process models, dynamic forms, deployment, approval tasks, drafts, and a global AI assistant. A domain-oriented incremental operation approach is introduced for AI-assisted design. Instead of rewriting an entire model, the language model produces typed operations such as add, update, remove, and move. The server applies these operations to a copy of the original design and performs Pydantic structural validation, BPMN/VForm3 syntax validation, and business-rule validation. ReAct tools retrieve authoritative categories, roles, forms, and process models to reduce hallucinations. A `prepare → design → review → format` state machine provides validation feedback and bounded retries. Redis checkpoints preserve multi-turn state, while Server-Sent Events deliver progress and token streams. A validated candidate is shown as a change preview and is applied only after user confirmation; failures never overwrite the original design.
+This thesis designs and implements FlowMind, an intelligent workflow approval system based on a separated microservice architecture using Vue 3, Spring Cloud, Flowable, FastAPI, and LangGraph. The system supports workflow categories, process models, dynamic forms, deployment, approval tasks, drafts, and a global AI assistant. A domain-oriented incremental operation approach is introduced for AI-assisted design. Instead of rewriting an entire model, the language model produces typed operations such as add, update, remove, and move. The server applies these operations to a copy of the original design and performs Pydantic structural validation, BPMN/VForm3 syntax validation, and business-rule validation. ReAct tools retrieve authoritative categories, roles, forms, and process models to reduce hallucinations. A `prepare → design → review → format` state machine provides validation feedback and bounded retries. Redis checkpoints preserve multi-turn state, while Server-Sent Events deliver progress and token streams. A validated candidate is shown as a change preview and is applied only after user confirmation; generation or validation failures leave the current design untouched.
 
-The system further provides unified model-provider failover, Markdown-based prompt versioning and canary rollout, Langfuse end-to-end tracing, and dataset evaluation by design window and stable case. The evaluation covers category, process basic information, form, and process-model design, and records multi-turn outputs and statuses. The implementation demonstrates that probabilistic generation can be safely integrated into deterministic software constraints and human confirmation, providing a practical reference for intelligent approval and low-code process design.
+The system further provides unified model-provider failover, Markdown-based prompt versioning and canary rollout, Langfuse end-to-end tracing, and dataset evaluation by design window and stable case. The evaluation datasets cover category, process metadata, form, and process-model design. The current version passed 275 AI-service unit and integration tests and 30 frontend tests, covering incremental design, rule-based validation, API contracts, and preview interactions. The business correctness of live model outputs and cross-service approval acceptance remain to be measured in a fully configured environment.
 
 **Key Words:** Large Language Model; Intelligent Approval; BPMN; LangGraph; Flowable; Incremental Design; Observability
 
@@ -40,7 +40,7 @@ The system further provides unified model-provider failover, Markdown-based prom
 2. 相关技术与理论基础
 3. 系统需求分析
 4. 系统总体设计
-5. 智能流程设计关键技术
+5. 流程和表单智能生成关键技术
 6. 系统详细实现
 7. 系统测试与结果分析
 8. 总结与展望
@@ -178,7 +178,7 @@ AI 设计分为分类设计、流程基本信息设计、完整流程设计和�
 
 ### 3.3.2 安全性
 
-所有 AI 业务接口必须认证。API Key、JWT 密钥和 Langfuse 密钥只从环境变量读取。日志不输出敏感凭据。模型或校验失败时不得返回可直接覆盖用户设计的草稿。
+设计与聊天业务接口要求用户认证。健康探测与内部实验入口具有各自的访问约定。API Key、JWT 密钥和 Langfuse 密钥只从环境变量读取。日志不输出敏感凭据。模型或校验失败时不得返回可直接覆盖用户设计的草稿。
 
 ### 3.3.3 可用性
 
@@ -194,7 +194,7 @@ AI 设计分为分类设计、流程基本信息设计、完整流程设计和�
 
 ## 3.4 典型用例
 
-图 3-1 至图 3-4 展示了当前系统四个设计窗口的真实界面。用户在每个窗口中均可通过自然语言提出需求，系统先给出结构化变更预览，只有用户点击“应用变更”后才写入设计器。
+图 3-1 至图 3-4 为仓库留存的四类设计界面示例。用户可以在分类、流程基本信息、表单、完整流程入口提出自然语言需求，并检查变更预览后应用。图示用于说明交互流程，当前版本的回归结果见第 7 章。
 
 ![图 3-1 流程分类 AI 设计与变更预览](../../assets/demos/ai-category-design.png)
 
@@ -204,7 +204,7 @@ AI 设计分为分类设计、流程基本信息设计、完整流程设计和�
 
 ![图 3-4 流程模型 AI 设计与变更预览](../../assets/demos/ai-flow-design.png)
 
-以“在现有请假流程的经理审批后增加财务复核”为例：用户打开流程设计器，AI 弹窗读取当前 BPMN；用户输入修改要求；模型检索角色并输出 `add_node` 操作，指定 `after_id` 为经理审批节点；服务端将原顺序流重连为“经理审批—财务复核—后续节点”；review 验证角色和图连通性；前端展示新流程图和操作摘要；用户确认后应用。过程中原节点 ID、扩展属性和未涉及连线均保持不变。
+以“在现有费用报销流程的经理审批后增加财务复核”为例：用户打开流程设计器，AI 弹窗读取当前 BPMN；用户输入修改要求；模型检索角色并输出 `add_node` 操作，指定 `after_id` 为经理审批节点；服务端将原顺序流重连为“经理审批—财务复核—后续节点”；review 验证角色和图连通性；前端展示新流程图和操作摘要；用户确认后应用。过程中原节点 ID、扩展属性和未涉及连线均保持不变。
 
 # 第4章 系统总体设计
 
@@ -243,7 +243,7 @@ AI 服务采用以下层次：
 
 Java 后端按 Controller、Service、Mapper 分层。Gateway 负责路由，Auth 负责认证，System 管理组织与权限，Flowable 模块管理流程分类、表单、模型、部署、实例和任务。MySQL 保存业务实体和 Flowable 引擎表；Redis 保存认证缓存及 AI 会话状态。
 
-前端按 API、视图、组件和状态划分。`AiDesignDialog` 负责用户输入、多轮消息、SSE 事件和变更操作展示；`ProcessDesigner` 负责 BPMN 渲染、自动布局和应用候选模型；表单页面调用 VForm3 设计器显示候选 JSON。
+前端按 API、视图、组件和状态划分。`AiChatWindow/design` 负责用户输入、多轮消息、SSE 事件和变更展示。`ProcessDesigner` 使用 BPMN-JS 加载和编辑流程图，候选图的确定性布局由 AI 服务处理。表单页面使用 VForm3 加载候选结构。
 
 ## 4.5 核心数据与接口
 
@@ -265,9 +265,9 @@ AI 设计请求的关键字段如下：
 
 ## 4.6 部署设计
 
-开发环境使用启动脚本依次拉起 Docker 基础设施、AI 服务、Java 微服务和前端。生产环境使用 Docker Compose 编排 MySQL、Redis、Nacos、Langfuse、Java 服务、AI 服务和 Nginx。所有模型、降级、灰度、观测、校验和基础设施参数通过 `.env` 注入，避免业务模块直接读取不同来源的环境变量。
+开发环境启动脚本在 `docker/flowmind` 调用 Docker Compose，引导基础设施、Java 微服务、AI 与 Vite 前端启动。应用 Compose 编排 MySQL、Redis、Nacos、Java 服务、AI 服务和 Nginx。Langfuse 使用独立 Compose 文件，可通过共享 Docker 网络访问内部实验代理。所有模型、降级、灰度、观测、校验和基础设施参数通过 `.env` 注入，避免业务模块直接读取不同来源的环境变量。
 
-# 第5章 智能流程设计关键技术
+# 第5章 流程和表单智能生成关键技术
 
 ## 5.1 有状态设计工作流
 
@@ -342,11 +342,11 @@ VForm3 表单以 `widgetList` 和 `formConfig` 为核心。控件名称是业务
 
 LangGraph 节点使用统一装饰器记录耗时和预期异常。设计链异常被转换为可路由的错误状态，最终返回 `status=error`、友好消息和 trace_id，不附带候选 `form_data`。普通聊天异常返回稳定提示，但不会伪装成正常模型答案。未知编程错误不由宽泛异常吞掉，以便测试和监控及时暴露。
 
-成功也不意味着自动保存。前端使用变更预览显示候选设计及操作摘要，用户点击应用后才更新设计器。整体替换仍属于操作协议中的 `replace`，同样需经预览确认；覆盖风险由预览、放弃与版本回退三层承担。
+成功也不意味着自动保存。前端使用变更预览显示候选设计及操作摘要，用户点击应用后才更新设计器。整体替换由流程的 `replace_graph` 或表单的 `replace_form` 表达，同样进入预览。放弃预览时丢弃候选结果，已应用的编辑内容可使用对应的版本快照恢复。
 
 ## 5.10 提示词版本和灰度发布
 
-角色、任务、BPMN 知识、意图、聊天、摘要及工具说明均保存在 Markdown 文件中。加载器只替换显式变量，不破坏 JSON 示例或 BPMN `${expression}`。版本清单记录稳定版、候选文件和权重，系统以 `thread_id + prompt_path` 做稳定哈希，使同一会话始终落入同一版本。环境变量可强制指定版本实现快速回滚，实际版本和 cohort 写入 Langfuse metadata。
+角色、任务、BPMN 知识、意图、聊天、摘要及工具说明均保存在 Markdown 文件中。加载器只替换显式变量，不破坏 JSON 示例或 BPMN `${expression}`。版本清单记录稳定版、候选文件和权重，系统以请求的会话标识进行稳定分桶，各提示词再按自己的版本权重选取版本。权重和覆盖配置固定时，同一会话可重复命中相同版本。环境变量可强制指定版本实现快速回滚，实际版本和 cohort 写入 Langfuse metadata。
 
 ## 5.11 全链路可观测与设计数据集评测
 
@@ -361,6 +361,8 @@ LangGraph 节点使用统一装饰器记录耗时和预期异常。设计链异�
 AI 设计弹窗通过 `fetch` 读取 SSE 字节流，使用缓冲区处理一个事件跨多个网络分片的情况，并兼容 CRLF。设计接口依次产生 progress 和 done 事件，聊天接口产生 meta、delta 和 done 事件。只有收到 done 才把本次回答视为完整；若连接中断或缺失 done，界面显示可重试错误。
 
 设计预览采用左右分工的交互思想：对话区域说明用户需求、生成状态和变更摘要，主设计区域复用 BPMN-JS 或 VForm3 展示真实候选结果。这样用户看到的是最终编辑器效果，而不是难以判断的 JSON 文本。窗口初次进入显示固定欢迎语，避免把系统内部状态暴露给用户。
+
+流程和表单设计器提供快速体验入口，用户登录后可以载入并发起预设的请假示例。移动端对工作台和设计器做了窄屏适配。成功应用变更后，设计聊天窗口收起，编辑器保留候选结果供用户检查和保存。对于候选流程提出的新表单依赖，应用步骤可以先创建表单并绑定返回的真实标识，流程模型仍需要单独保存和部署。
 
 前端维护打开设计器时的初始快照，并在每次应用后增加版本。用户要求回退时，可以恢复上一版或真正的初始版。版本快照只负责用户侧撤销体验，不与服务端 checkpoint 的会话记忆混为一谈。
 
@@ -412,47 +414,46 @@ AI 服务的检索客户端调用列表接口并传递查询条件。分类编�
 
 ## 6.7 Docker 与启动脚本
 
-生产 Compose 编排应用依赖并使用健康检查控制启动顺序；开发脚本启动 Docker 基础环境，再启动 AI、Gateway、Auth、System、Flowable 和前端。脚本对端口进行检查，并将 AI 服务纳入统一启停流程。Nginx 对 SSE 关闭代理缓冲，接口响应也设置 `X-Accel-Buffering: no`，避免代理积攒事件后一次性返回。
+生产 Compose 为关键服务设置健康检查与依赖条件。开发脚本通过 `docker compose up --wait` 等待健康或运行状态，停止脚本在同一编排目录停止项目服务。Nginx 对 SSE 关闭代理缓冲，接口响应也设置 `X-Accel-Buffering: no`，避免代理积攒事件后一次性返回。
 
 # 第7章 系统测试与结果分析
 
 ## 7.1 测试目标与环境
 
-测试目标是验证领域操作无损性、BPMN/VForm3 语法、业务规则、模型降级、多轮状态、SSE 契约和端到端集成。AI 服务使用 pytest 和 Ruff，前端使用 Vitest 与生产构建检查，Java 服务使用 Maven 测试和构建。
-
-测试分为三层：单元测试隔离模型及外部服务，验证纯函数和边界；集成测试通过假模型执行完整 LangGraph；系统测试保留真实模型和 Redis，仅固定 Java 后端目录数据，以避免目录波动影响断言。系统测试使用独立 Redis DB，并只删除本用例新增键，不执行 `flushdb`，避免清空开发数据。
+本次验证于 2026 年 12 月 19 日在 Windows 上执行，代码基线为 `dev` 分支的 `f293355`，叠加提示词单元测试修订。AI 使用 Python 3.12 和 pytest，前端使用 Node.js 24 和 Vitest，Java 使用 JDK 21 与 Maven。AI 集成测试用模拟模型、目录服务和 Redis 运行设计编排。Java 用例验证业务方法及网关规则。浏览器冒烟以 390 × 844 视口加载登录页并替换后端接口响应。真实模型、Redis、网关和数据库共同参与的验收单独记录。
 
 ## 7.2 关键测试用例
 
-| 编号 | 测试内容 | 预期结果 |
+| 编号 | 场景 | 验证结果和依据 |
 |---|---|---|
-| T01 | 在已有流程中更新一个节点 | 未提及节点、连线和元数据保持不变 |
-| T02 | 在单出边节点后插入审批节点 | 顺序流正确重连，原边元数据保留 |
-| T03 | 同端点存在不同条件边 | 新增边不会覆盖基线条件边 |
-| T04 | 模型输出孤立节点或多起点 | review 返回对应 rule_id 并重试 |
-| T05 | 引用不存在的角色 | 业务校验失败，不返回可应用草稿 |
-| T06 | VForm3 控件名称冲突 | 表单校验拒绝候选结果 |
-| T07 | 信息不足 | 返回 `needs_input` 且保留会话 |
-| T08 | 整体替换候选 | replace 操作进入变更预览，未经用户应用不覆盖画布 |
-| T09 | 首 token 前 Provider 失败 | 切换备用 Provider，不产生重复内容 |
-| T10 | 首 token 后流中断 | 结束当前流，不从备用模型重放 |
-| T11 | 提示词灰度 | 同 thread 稳定命中同一版本 |
-| T12 | 设计数据集指定用例 | 只运行指定稳定 ID，并上报输出与状态评分 |
-| T13 | 真实分类设计 SSE | 认证、SSE、LangGraph、模型和 checkpoint 全部生效 |
+| T01 | 修改已有 BPMN 节点、插入节点、保留同端点的不同条件边 | 通过，`test_design_operations.py`、`test_bpmn_parser.py` |
+| T02 | 审查发现无效节点或业务引用后给出反馈并重试 | 通过，`test_design_chain.py`、`test_review_dependency_entities.py` |
+| T03 | VForm3 控件重名及结构检查 | 通过，`test_validators.py`、`test_vform3_transformer.py` |
+| T04 | 信息不足、上游模型失败或重复校验错误 | 通过，`test_design_chain.py`、`test_finalize_status.py` |
+| T05 | 首 token 前后的 Provider 失败策略 | 通过，`test_model_runtime.py` |
+| T06 | 提示词分桶与 Markdown 模板渲染 | 通过，`test_prompt_versions.py`、`test_prompts.py` |
+| T07 | SSE 分片、预览显示及应用协调 | 通过，`sse.test.ts`、`aiDesignPreview.test.ts`、`previewApplication.test.ts` |
+| T08 | 草稿归属、任务办理权限、候选人与下一办理人 | 通过，Flowable 模块的服务单元测试 |
+| T09 | 从生成、保存、部署到双账号申请和审批结束 | 真实环境待验收，步骤见验收报告 AT-03、AT-05、AT-11 |
+| T10 | 真实模型运行及 Langfuse 单用例评测 | 真实环境待验收，步骤见验收报告 AT-10 |
 
 ## 7.3 测试结果
 
-测试执行采用分层和定向回归相结合的方式。单元与集成测试覆盖操作应用、工作流状态、异常兜底和接口契约；真实链路测试覆盖 FastAPI 认证、SSE、LangGraph、模型调用和 Redis checkpoint。评测体系重构后，数据集加载、评估器上传、实验 webhook 与设计链路相关的 23 项定向测试均通过。
+| 验证对象 | 实际结果 | 对应证据 |
+|---|---|---|
+| AI 服务 | 275 项通过，包含 267 项单元测试和 8 项模拟依赖的设计链集成测试 | pytest 终端摘要 |
+| 前端 | 9 个文件、30 项测试通过，生产构建成功 | Vitest 和 Vite 终端摘要 |
+| Java | Flowable 28 项通过，Gateway 8 项通过 | Maven Surefire 报告 |
+| 窄屏登录页 | 开发服务器返回 HTTP 200，390 × 844 视口下表单可见且页面无横向溢出 | Playwright 和模拟验证码接口 |
+| 部署配置 | 开发、生产和独立 Langfuse 三份 Compose 配置解析通过 | `docker compose config --quiet` |
 
-Ruff 代码检查通过。测试结果说明系统已覆盖主要成功链路、失败链路和边界行为。由于大模型具有概率性，定向测试通过不等同于对所有自然语言表达的穷举证明，因此仍需要持续从线上 Langfuse 观测中匿名化补充设计评测数据集。
+具体命令、缺陷记录和系统验收步骤见[测试与验收报告](测试与验收报告.md)，部署探测见[部署联调记录](部署联调记录.md)。
 
 ## 7.4 结果分析
 
-增量操作测试证明，服务端可以只修改目标元素并保留基线数据。条件边回归用例避免了简单按 source/target 合并导致业务分支被静默覆盖的问题。结构化输出方式白名单使错误配置在模型运行前暴露，降低运行期定位成本。
+增量操作回归覆盖了目标元素更新、插入节点后顺序流重连和条件边共存。模拟设计链覆盖分类、基本信息、表单及流程四类场景，能够在固定输入和预期模型输出下检查规则反馈、有限重试和响应状态。前端用例覆盖 SSE 分片和预览应用，Java 用例覆盖审批和草稿的访问边界。
 
-真实系统测试证明 AI 链路不仅在假模型下成立，还能跨越 API、JWT、SSE、LangGraph、模型和 Redis。固定 Java 目录数据不是绕过业务校验，而是将系统测试的变量控制在模型输出上；后端 HTTP 客户端和真实业务接口仍应在部署环境进行联调验证。
-
-流式测试确认设计进度能够逐阶段送达。聊天的首 token 降级策略避免重复回答。用户体验层面，预览确认使错误候选与正式设计隔离，是比单纯提高模型准确率更可靠的最后防线。
+首次运行时，本机日志配置值 `json` 导致测试收集失败，复测使用受支持的 `chain`。测试执行后发现模板渲染用例依赖已删除的业务示例，修订为使用固定模板同时检查占位符、JSON 和 BPMN 表达式，复测 275 项全部通过。上述结果支持对实现及接口约定的判断。真实模型在自然语言样本上的业务正确率、生产网络下的端到端延迟以及真实引擎上的审批闭环仍缺少本轮测量数据。
 
 ## 7.5 系统局限
 
@@ -471,7 +472,7 @@ Ruff 代码检查通过。测试结果说明系统已覆盖主要成功链路、
 
 本文的主要工作不是简单调用模型生成 XML，而是建立了领域增量操作协议。模型只表达变化，服务端在原设计副本上应用操作，并通过结构、语法和业务规则判断候选是否可用。ReAct 工具使模型能够获取企业真实目录，Redis 提供多轮状态和并发控制，SSE 改善等待体验，Provider 降级提高可用性。提示词版本、Langfuse 追踪和按设计窗口拆分的数据集评测则使系统具备持续改进能力。
 
-自动化测试与真实链路测试验证了核心设计。系统最终保持“AI 提建议、规则做校验、用户做决定”的边界，既利用大语言模型的自然语言能力，也避免其概率性直接控制关键业务数据。
+自动化回归验证了结构化操作、规则反馈、接口和预览交互。真实模型、Redis、Langfuse 与审批执行的联合验收仍依赖完整环境。设计结果由用户检查并应用，随后由业务系统负责保存、部署和执行。
 
 ## 8.2 后续展望
 
@@ -547,7 +548,7 @@ python -m scripts.upload_evaluator
 python -m scripts.run_evaluation all
 ```
 
-也可按稳定 ID 执行指定用例：
+可先按稳定 ID 执行一个用例，确认模型、认证与观测链路后再运行整组用例。命令中的 `python` 需来自 Poetry 环境，也可改用 `poetry run python`。
 
 ```bash
 python -m scripts.run_evaluation flow --case-id flow-linear-leave

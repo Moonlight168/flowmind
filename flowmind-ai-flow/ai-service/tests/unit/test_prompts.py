@@ -5,6 +5,8 @@ FlowMind 智能流程设计服务 - Markdown 提示词单元测试
 import json
 from pathlib import Path
 
+import pytest
+
 from app.config.llm_task import Task, get_all_task_configs
 from app.design.tools import (
     search_categories,
@@ -14,6 +16,7 @@ from app.design.tools import (
 )
 from app.design.validators import ValidationError
 from app.graph.nodes.review import _build_error_feedback
+from app.prompts import loader as prompt_loader
 from app.prompts.builder import build_prompt
 from app.prompts.loader import load_prompt, render_prompt
 
@@ -25,16 +28,18 @@ def test_all_task_prompts_are_markdown_documents() -> None:
         assert load_prompt(config.prompt)
 
 
-def test_render_prompt_only_replaces_named_variables() -> None:
+def test_render_prompt_only_replaces_named_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """渲染时保留 JSON、BPMN 表达式中的花括号。"""
+    template = '{flow_basic_info}\n{"op":"add_node"}\n${amount} > 100'
+    monkeypatch.setattr(prompt_loader, "load_prompt", lambda _path: template)
     prompt = render_prompt(
         "tasks/flow_model_design.md",
-        {"flow_basic_info": "- 流程名称：请假"},
+        {"flow_basic_info": "- 流程名称：请假", "amount": 200},
     )
 
-    assert "- 流程名称：请假" in prompt
-    assert '"op":"add_node"' in prompt
-    assert "结构化 condition" in prompt
+    assert prompt == '- 流程名称：请假\n{"op":"add_node"}\n${amount} > 100'
 
 
 def test_render_prompt_does_not_replace_placeholders_inside_values() -> None:
