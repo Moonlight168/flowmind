@@ -17,6 +17,7 @@ import com.ruoyi.system.api.factory.RemoteUserFallbackFactory;
 import com.ruoyi.system.api.model.LoginUser;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 用户服务
@@ -88,4 +89,8 @@ public interface RemoteUserService
      */
     @GetMapping("user/infoByUserId/{userId}")
     public R<SysUser> getUserInfoByUserId(@PathVariable("userId") Long userId, @RequestHeader(SecurityConstants.FROM_SOURCE) String source);
+
+    @PostMapping("/user/nicknames")
+    R<Map<Long, String>> nicknames(@RequestBody List<Long> userIds,
+                                   @RequestHeader(SecurityConstants.FROM_SOURCE) String source);
 }

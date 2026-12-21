@@ -12,12 +12,28 @@
           </div>
         </div>
       </template>
-      <div class="form-conf" v-if="dialog.visible">
+      <el-skeleton v-if="initializing" :rows="5" animated />
+      <el-result v-else-if="loadError" icon="error" title="无法打开申请" :sub-title="loadError">
+        <template #extra>
+          <el-button type="primary" @click="initData">重试</el-button>
+          <el-button @click="proxy.$router.push('/oa/workplace')">返回工作台</el-button>
+        </template>
+      </el-result>
+      <div v-else class="form-conf">
+        <el-alert v-if="draftVersion?.versionSuspended || draftVersion?.latestDefinitionId"
+          type="warning" :closable="false"
+          :title="draftVersion.versionSuspended ? '草稿所属版本已停用，可继续保存草稿' : '流程已有新版本'">
+          <el-button v-if="draftVersion.latestDefinitionId" link type="primary" @click="copyToLatest">
+            将草稿复制到新版本
+          </el-button>
+        </el-alert>
+        <el-alert v-if="copiedFromPrevious" type="info" :closable="false"
+          title="已载入旧草稿。请检查新版本字段后保存或提交，原草稿会保留。" />
         <v-form-render class="fm-form-render" :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
         <div class="cu-submit">
-          <el-button type="primary" :loading="submitting" :disabled="submitting" @click="confirmSubmit">提交</el-button>
+          <el-button type="primary" :loading="submitting" :disabled="submitting || draftVersion?.versionSuspended" @click="confirmSubmit">提交</el-button>
           <el-button type="warning" @click="confirmReset">重置</el-button>
-          <el-button  @click="saveDraft">保存草稿</el-button>
+          <el-button :loading="saving" :disabled="submitting" @click="saveDraft">保存草稿</el-button>
           <el-button type="warning" @click="confirmCancel">取消</el-button>
         </div>
       </div>
@@ -31,6 +47,8 @@ import { saveDraft as saveDraftApi, getDraftByDefId, getDraft } from '@/api/work
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { EditPen } from '@element-plus/icons-vue';
 import { collectDraftFormData } from './draftForm.js';
+import useUserStore from '@/store/modules/user';
+import { createRequestId } from '@/utils/requestId';
 
 
 const route = useRoute();
@@ -50,74 +68,86 @@ const isFromDraft = ref(false);
 // 提交中：防止重复点击发出多份流程
 const submitting = ref(false);
 
-const dialog = reactive({
-  visible: false,
-  title: ''
-});
+const initializing = ref(true);
+const loadError = ref('');
+const saving = ref(false);
+const draftVersion = ref(null);
+const copiedFromPrevious = ref(false);
+let initialLoad = 0;
 
 const initData = async () => {
-  deployId.value = route.params && route.params.deployId;
-  definitionId.value = route.query && route.query.definitionId;
-
-  // 检查是否从草稿恢复
-  if (route.query && route.query.draftId) {
-    isFromDraft.value = true;
-    draftId.value = route.query.draftId;
-    // 从草稿恢复数据
-    try {
-      const draftRes = await getDraft(draftId.value);
-      if (draftRes.code === 200 && draftRes.data) {
-        // 解析formModel和formData，后端返回的是JSON字符串
-        formModel.value = JSON.parse(draftRes.data.formModel || '{}');
-        formData.value = JSON.parse(draftRes.data.formData || '{}');
-      } else {
-        logger.error('获取草稿数据失败');
-        return;
+  if (!route.params.deployId || !route.query.definitionId) return;
+  const load = ++initialLoad;
+  initializing.value = true;
+  loadError.value = '';
+  draftVersion.value = null;
+  copiedFromPrevious.value = false;
+  draftId.value = route.query.draftId || null;
+  isFromDraft.value = false;
+  formData.value = {};
+  deployId.value = route.params.deployId;
+  definitionId.value = route.query.definitionId;
+  const previousDraftId = route.query.previousDraftId;
+  try {
+    const [formResponse, draftResponse] = await Promise.all([
+      getProcessForm({ definitionId: definitionId.value, deployId: deployId.value }),
+      draftId.value ? getDraft(draftId.value) : getDraftByDefId(definitionId.value)
+    ]);
+    if (load !== initialLoad) return;
+    formModel.value = formResponse.data.formModel;
+    let draft = draftResponse.data;
+    if (draft) {
+      if (draft.definitionId !== definitionId.value || draft.deployId !== deployId.value) {
+        throw new Error('草稿与当前流程版本不匹配');
       }
-    } catch (error) {
-      logger.error('获取草稿数据失败:', error);
-      return;
-    }
-  } else {
-    // 正常流程初始化
-    try {
-      const res = await getProcessForm({ definitionId: definitionId.value, deployId: deployId.value });
-      formModel.value = res.data.formModel;
-
-      // 检查是否有远程草稿数据
-      try {
-        const draftRes = await getDraftByDefId(definitionId.value);
-        if (draftRes.code === 200 && draftRes.data) {
-          draftId.value = draftRes.data.draftId;
-          // 解析formData，后端返回的是JSON字符串
-          formData.value = JSON.parse(draftRes.data.formData || '{}');
-        }
-      } catch (error) {
-        logger.error('获取远程草稿失败:', error);
+      if (!draftId.value) {
+        draft = (await getDraft(draft.draftId)).data;
+        if (load !== initialLoad) return;
       }
-    } catch (error) {
-      logger.error('获取流程表单失败:', error);
-      return;
+      if (!draft) throw new Error('草稿已不存在');
+      draftId.value = draft.draftId;
+      draftVersion.value = draft;
+      formData.value = JSON.parse(draft.formData || '{}');
+      isFromDraft.value = true;
+      if (previousDraftId) ElMessage.info('新版本已有草稿，已打开现有草稿');
+    } else if (draftId.value) {
+      throw new Error('草稿已不存在');
+    } else if (previousDraftId) {
+      const { data: previous } = await getDraft(previousDraftId);
+      if (load !== initialLoad) return;
+      if (previous?.latestDefinitionId !== definitionId.value || previous?.latestDeployId !== deployId.value) {
+        throw new Error('当前流程版本无法接收该草稿');
+      }
+      formData.value = JSON.parse(previous.formData || '{}');
+      copiedFromPrevious.value = true;
     }
+  } catch (error) {
+    if (load === initialLoad) {
+      loadError.value = error instanceof Error ? error.message : '加载流程表单或草稿失败，请重试';
+    }
+  } finally {
+    if (load === initialLoad) initializing.value = false;
   }
+};
 
-  dialog.visible = true;
-  nextTick(async () => {
-    vfRenderRef.value.setFormJson(formModel.value || {formConfig: {}, widgetList: []});
-    // 设置表单数据，确保即使formData为空对象也要设置
-    vfRenderRef.value.setFormData(formData.value || {});
-  });
-}
+const copyToLatest = () => proxy.$router.push({
+  path: '/oa/workplace/start/' + draftVersion.value.latestDeployId,
+  query: { definitionId: draftVersion.value.latestDefinitionId, previousDraftId: draftId.value }
+});
 
 const submit = async () => {
   // 兜底防重：按钮已置 loading，这里再挡一次并发点击
-  if (submitting.value) return
+  if (submitting.value || saving.value) return
   submitting.value = true
   try {
     // 提交时需要验证表单数据
     const data = await vfRenderRef.value.getFormData(true);
     if (!definitionId.value) return
-    const res = await startProcess(definitionId.value, JSON.stringify(data));
+    const key = 'flowmind:start:' + useUserStore().id + ':' + definitionId.value;
+    const submissionId = sessionStorage.getItem(key) || createRequestId();
+    sessionStorage.setItem(key, submissionId);
+    const res = await startProcess(definitionId.value, data, submissionId);
+    sessionStorage.removeItem(key);
     proxy.$modal.msgSuccess(res.msg);
     proxy.$tab.closePage();
     proxy.$router.back();
@@ -138,6 +168,8 @@ const reset = () => {
 
 // 保存草稿
 const saveDraft = async () => {
+  if (saving.value || submitting.value) return false;
+  saving.value = true;
   try {
     // 草稿允许保留未完成内容，仅读取当前值；必填校验只在正式提交时执行。
     const currentFormData = await collectDraftFormData(vfRenderRef.value);
@@ -159,26 +191,23 @@ const saveDraft = async () => {
     const res = await saveDraftApi(draftData);
     if (res.code === 200) {
       // 更新草稿ID
-      if (res.data && res.data.draftId) {
-        draftId.value = res.data.draftId;
-      }
-      ElMessage.info('保存草稿成功');
-    } else {
-      ElMessage.info('保存草稿失败');
+      if (res.data) draftId.value = res.data.draftId || res.data;
+      ElMessage.success('保存草稿成功');
+      return true;
     }
-  } catch (error) {
-    throw error; // 抛出错误，让调用方知道保存失败
+    ElMessage.error('保存草稿失败，请重试');
+    return false;
+  } catch {
+    ElMessage.error('保存草稿失败，请重试');
+    return false;
+  } finally {
+    saving.value = false;
   }
 };
 
 // 保存草稿并退出
 const saveDraftAndExit = async () => {
-  try {
-    await saveDraft();
-    proxy.$router.push('/oa/workplace');
-  } catch (error) {
-    // 保存草稿失败时，不执行跳转，让用户继续编写
-  }
+  if (await saveDraft()) proxy.$router.push('/oa/workplace');
 }
 
 // 确认提交
@@ -242,9 +271,7 @@ const confirmCancel = () => {
   });
 }
 
-onMounted(() => {
-  initData();
-});
+watch(() => [route.params.deployId, route.query.definitionId, route.query.draftId, route.query.previousDraftId], initData, { immediate: true });
 </script>
 
 <style lang="scss" scoped>

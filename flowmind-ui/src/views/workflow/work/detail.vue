@@ -16,6 +16,8 @@
           </template>
           <el-row>
             <el-col :xs="24" :sm="20" :sm-offset="2">
+              <v-form-render v-if="taskFormData?.formModel?.widgetList" ref="approvalFormRef"
+                :form-json="taskFormData.formModel" :form-data="taskFormData.formData || {}" />
               <el-form ref="taskFormRef" :model="taskForm" :rules="rules" :label-width="formLabelWidth">
                 <el-form-item label="审批意见" prop="comment">
                   <el-input type="textarea" :rows="5" v-model="taskForm.comment" placeholder="请输入 审批意见" />
@@ -26,7 +28,11 @@
                   </el-tag>
                   <el-button class="button-new-tag" type="primary" icon="el-icon-plus" circle @click="onSelectCopyUsers" />
                 </el-form-item>
-                <el-form-item label="指定审批人" prop="copyUserIds">
+                <el-form-item v-if="nextApproval?.nodes?.length" label="下一审批节点">
+                  <span>{{ nextApproval.nodes.join('、') }}</span>
+                  <span v-if="nextApproval.mode === 'configured'">（按流程模型分配）</span>
+                </el-form-item>
+                <el-form-item v-if="nextApproval?.mode === 'single' || nextApproval?.mode === 'multiple'" label="指定审批人">
                   <el-tag :key="index" v-for="(item, index) in nextUser" closable :disable-transitions="false" @close="handleClose('next', item)">
                     {{ item.nickName }}
                   </el-tag>
@@ -37,7 +43,7 @@
           </el-row>
           <el-row :gutter="10" type="flex" justify="center" class="action-row">
             <el-col :span="1.5">
-              <el-button icon="CircleCheck" type="success" @click="handleComplete">通过</el-button>
+              <el-button icon="CircleCheck" type="success" :loading="approving" @click="handleComplete">通过</el-button>
             </el-col>
             <el-col :span="1.5">
               <el-button icon="ChatLineSquare" type="primary" @click="handleDelegate">委派</el-button>
@@ -166,7 +172,7 @@
             @current-change="changeCurrentUser"
             @selection-change="handleSelectionChange"
           >
-            <el-table-column v-if="userSelectType === 'copy' || userSelectType === 'next'" width="55" type="selection" />
+            <el-table-column v-if="userSelectType === 'copy' || (userSelectType === 'next' && nextApproval?.mode === 'multiple')" width="55" type="selection" />
             <el-table-column v-else width="30">
               <template #default="scope">
                 <el-radio :label="scope.row.userId" v-model="currentUserId">{{''}}</el-radio>
@@ -219,9 +225,11 @@ const userTotal = ref(0);
 const loadIndex = ref(0);
 const height = ref(document.documentElement.clientHeight - 205 + 'px;');
 const processXml = ref('');
-const taskFormVisible = ref(false);
 const processFormList = ref([]);
-const taskFormData = ref([]);
+const taskFormData = ref(null);
+const nextApproval = ref(null);
+const approvalFormRef = ref();
+const approving = ref(false);
 const historyProcNodeList = ref();
 const formVisible = ref(false);
 const finishedInfo = ref({});
@@ -347,10 +355,8 @@ const getProcessDetails = async (procInsId, taskId) => {
   const data = res.data;
   processXml.value = data.bpmnXml;
   processFormList.value = data.processFormList;
-  taskFormVisible.value = data.existTaskForm;
-  if (taskFormVisible.value) {
-    taskFormData.value = data.taskFormData;
-  }
+  taskFormData.value = data.taskFormData;
+  nextApproval.value = data.nextApproval;
   historyProcNodeList.value = data.historyProcNodeList;
   finishedInfo.value = data.flowViewer;
   formVisible.value = true;
@@ -367,8 +373,10 @@ const onSelectCopyUsers = () => {
   onSelectUsers('添加抄送人', 'copy')
 }
 const onSelectNextUsers = () => {
+  currentUserId.value = nextUser.value[0]?.userId;
   userMultipleSelection.value = [...nextUser.value];
-  onSelectUsers('指定审批人', 'next')
+  const title = nextApproval.value.mode === 'single' ? '指定一位审批人' : '指定会签审批人';
+  onSelectUsers(title, 'next')
 }
 const onSelectUsers = (title, type) => {
   userSelectType.value = type;
@@ -378,15 +386,21 @@ const onSelectUsers = (title, type) => {
   getList()
 }
 /** 通过任务 */
-const handleComplete = () => {
-  // 校验表单
-  taskFormRef.value.validate(async (valid) => {
-    if (valid) {
-      const res = await complete(taskForm)
-      proxy.$modal.msgSuccess(res.msg);
-      goBack();
-    }
-  });
+const handleComplete = async () => {
+  if (approving.value) return;
+  approving.value = true;
+  try {
+    const valid = await taskFormRef.value.validate().catch(() => false);
+    if (!valid) return;
+    const variables = await approvalFormRef.value?.getFormData(true);
+    const res = await complete({ ...taskForm, variables });
+    proxy.$modal.msgSuccess(res.msg);
+    goBack();
+  } catch {
+    // 表单校验和请求拦截器已展示原因。
+  } finally {
+    approving.value = false;
+  }
 }
 /** 委派任务 */
 const handleDelegate = () => {
@@ -470,7 +484,18 @@ const submitReturn = () => {
   });
 }
 const submitUserData = () => {
-  let type = userSelectType.value;
+  const type = userSelectType.value;
+  if (type === 'next' && nextApproval.value?.mode === 'single') {
+    const selected = userList.value.find(user => user.userId === currentUserId.value);
+    if (!selected) {
+      proxy.$modal.msgError('请选择一位审批人');
+      return;
+    }
+    nextUser.value = [selected];
+    taskForm.nextUserIds = String(selected.userId);
+    userSelectDialog.visible = false;
+    return;
+  }
   if (type === 'copy' || type === 'next') {
     if (!userMultipleSelection || userMultipleSelection.value.length <= 0) {
       proxy.$modal.msgError("请选择用户");

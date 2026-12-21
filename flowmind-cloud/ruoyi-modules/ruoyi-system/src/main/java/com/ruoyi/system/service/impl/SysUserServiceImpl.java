@@ -128,6 +128,11 @@ public class SysUserServiceImpl implements ISysUserService
         return userMapper.selectUserById(userId);
     }
 
+    @Override
+    public List<SysUser> selectNicknames(List<Long> userIds) {
+        return userIds.isEmpty() ? List.of() : userMapper.selectNicknames(userIds);
+    }
+
     /**
      * 查询用户所属角色组
      * 

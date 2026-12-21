@@ -33,8 +33,6 @@ beforeEach(() => {
 })
 
 async function openPreview() {
-  let resolve!: (value: any) => void
-  vi.mocked(addForm).mockReturnValue(new Promise(r => { resolve = r }))
   vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
     onEvent({
       type: 'done', status: 'ready', message_count: 3,
@@ -52,7 +50,7 @@ async function openPreview() {
   await wrapper.find('.dialog-footer input').setValue('新增审批表单')
   await wrapper.find('.send-button').trigger('click')
   await flushPromises()
-  return { wrapper, resolve }
+  return wrapper
 }
 
 describe('AI 设计窗口应用预览', () => {
@@ -82,17 +80,14 @@ describe('AI 设计窗口应用预览', () => {
     wrapper.unmount()
   })
 
-  it('切换账号隔离记录、版本和未完成的应用', async () => {
-    const { wrapper, resolve } = await openPreview()
+  it('切换账号清理前一账号的预览和会话', async () => {
+    const wrapper = await openPreview()
     const oldKeys = Object.keys(localStorage).filter(key => key.startsWith('ai_design_'))
     expect(oldKeys.length).toBeGreaterThan(0)
     expect(oldKeys.every(key => key.includes('user:42_'))).toBe(true)
-    await wrapper.findAll('.change-preview__actions button')[1].trigger('click')
     useUserStore().id = '43'
     await flushPromises()
     expect(wrapper.find('.change-preview').exists()).toBe(false)
-    resolve({ code: 200, data: { formId: 99 } })
-    await flushPromises()
     expect(wrapper.emitted('fill')).toBeUndefined()
     await wrapper.setProps({ modelValue: false })
     const sessions = Object.keys(localStorage).filter(key => key.startsWith('ai_design_user:43_'))
@@ -100,35 +95,35 @@ describe('AI 设计窗口应用预览', () => {
     expect(JSON.parse(localStorage.getItem(sessions[0])!).messages.some((m: any) => m.role === 'user')).toBe(false)
     wrapper.unmount()
   })
-  it('重复点击仅创建一次，绑定表单并应用变更后关闭窗口', async () => {
-    const { wrapper, resolve } = await openPreview()
+  it('应用只暂存表单依赖，关闭窗口且不写业务库', async () => {
+    const wrapper = await openPreview()
     const button = wrapper.findAll('.change-preview__actions button')[1]
     await button.trigger('click')
     await button.trigger('click')
     await flushPromises()
-    expect(addForm).toHaveBeenCalledOnce()
-    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
-    resolve({ code: 200, data: { formId: 99 } })
-    await flushPromises()
+    expect(addForm).not.toHaveBeenCalled()
     expect(wrapper.emitted('fill')).toHaveLength(1)
-    expect((wrapper.emitted('fill')![0][0] as any).nodes[0].form_key).toBe('key_99')
+    const applied = wrapper.emitted('fill')![0][0] as any
+    expect(applied.aiDependencies.forms).toEqual([{
+      name: '审批意见',
+      nodeIds: ['approve'],
+      content: JSON.stringify({ widgetList: [{ type: 'textarea' }], formConfig: {} })
+    }])
+    expect(applied.nodes[0].form_key).toBeUndefined()
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     await wrapper.setProps({ modelValue: false })
     expect(wrapper.emitted('discard')).toBeUndefined()
     wrapper.unmount()
   })
 
-  it.each(['close', 'discard', 'unmount'])('%s 后创建完成也不写入画布或裁剪会话', async action => {
-    const { wrapper, resolve } = await openPreview()
-    await wrapper.findAll('.change-preview__actions button')[1].trigger('click')
-    await flushPromises()
+  it.each(['close', 'discard', 'unmount'])('%s 放弃预览时不提交表单、画布或会话变更', async action => {
+    const wrapper = await openPreview()
     if (action === 'close') await wrapper.setProps({ modelValue: false })
     if (action === 'discard') await wrapper.findAll('.change-preview__actions button')[0].trigger('click')
     if (action === 'unmount') wrapper.unmount()
-    resolve({ code: 200, data: { formId: 99 } })
-    await flushPromises()
     expect(wrapper.emitted('fill')).toBeUndefined()
     expect(rollbackDesignState).not.toHaveBeenCalled()
+    expect(addForm).not.toHaveBeenCalled()
     if (action !== 'unmount') wrapper.unmount()
   })
 })

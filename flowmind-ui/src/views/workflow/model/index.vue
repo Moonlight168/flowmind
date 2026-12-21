@@ -98,6 +98,8 @@
         <el-form-item label="流程分类" prop="category">
           <el-select v-model="form.category" placeholder="请选择" clearable style="width:100%">
             <el-option v-for="item in categoryOptions" :key="item.categoryId" :label="item.categoryName" :value="item.code" />
+            <el-option v-if="form.aiDependencies?.categoryName && !categoryOptions.some(item => item.code === form.aiDependencies.categoryCode)"
+              :label="form.aiDependencies.categoryName + '（保存时创建）'" :value="form.aiDependencies.categoryCode" />
           </el-select>
         </el-form-item>
         <el-form-item label="描述" prop="description">
@@ -215,6 +217,7 @@ import ProcessDesigner from "@/components/ProcessDesigner";
 import ProcessViewer from "@/components/ProcessViewer";
 import { useAiSessionStore } from '@/store/modules/aiSession';
 import AiChatWindow from "@/components/AiChatWindow/index.vue";
+import { createRequestId } from "@/utils/requestId";
 import useUserStore from "@/store/modules/user";
 import { useRoute } from 'vue-router';
 import { FLOW_DEMO_PROMPT, isFlowDemo } from '@/utils/designDemo';
@@ -230,6 +233,9 @@ const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 const categoryOptions = ref([]);
+const stagedDesign = ref();
+let basicSaveId;
+let designerSaveId;
 const designerLoading = ref(true);
 const formSaving = ref(false);
 const bpmnXml = ref('');
@@ -333,6 +339,7 @@ const cancel = () => {
 }
 /** 表单重置 */
 const reset = () => {
+  basicSaveId = undefined;
   form.value = {...initFormData};
   modelFormRef.value.resetFields();
 }
@@ -395,6 +402,8 @@ const handleProcessView = async (row) => {
 }
 /** 设计按钮操作 */
 const handleDesigner = async (row) => {
+  stagedDesign.value = undefined;
+  designerSaveId = undefined;
   skipDesignerCloseConfirm.value = false;
   reloadIndex.value++;
   designerForm.modelId = row.modelId;
@@ -458,7 +467,22 @@ const submitForm = async () => {
       formSaving.value = true;
       try {
       // 普通模式：直接保存模型
-      form.value.modelId ? await updateModel(form.value) : await addModel(form.value);
+      const data = { ...form.value };
+      if (data.aiDependencies?.categoryCode && data.category !== data.aiDependencies.categoryCode) {
+        data.aiDependencies = { ...data.aiDependencies, categoryName: null, categoryCode: null };
+      }
+      if (data.aiDependencies || data.bpmnXml) {
+        basicSaveId ??= createRequestId();
+        data.requestId = basicSaveId;
+      }
+      data.modelId ? await updateModel(data) : await addModel(data);
+      basicSaveId = undefined;
+      getCategoryList();
+      if (data.bpmnXml) {
+        skipDesignerCloseConfirm.value = true;
+        designer.visible = false;
+        aiDesignDialogRef.value?.clearMessages();
+      }
       proxy.$modal.msgSuccess("操作成功");
       // 基本信息已落定，本轮 AI 会话结束
       aiDesignBasicDialogRef.value?.clearMessages();
@@ -500,6 +524,9 @@ const onSaveDesigner = async (str) => {
     form.value = {
       ...initFormData,
       modelName: designerForm.form.processName || '新流程',
+      bpmnXml: saveXml,
+      aiDependencies: stagedDesign.value,
+      category: stagedDesign.value?.categoryCode,
       modelKey: designerForm.form.processKey || `Process_${new Date().getTime()}`
     };
     return;
@@ -522,7 +549,10 @@ const confirmSave = async (body, newVersion) => {
   if (designerLoading.value) return;
   designerLoading.value = true;
   try {
-    await saveModel(Object.assign(body, { newVersion: newVersion }));
+    if (stagedDesign.value) designerSaveId ??= createRequestId();
+    await saveModel({ ...body, newVersion, aiDependencies: stagedDesign.value, requestId: designerSaveId });
+    designerSaveId = undefined;
+    getCategoryList();
     getList();
     proxy.$modal.msgSuccess("保存成功");
     // 流程设计已落定，本轮 AI 会话结束
@@ -578,6 +608,8 @@ const handleAiDesignBasic = () => {
 /** 基础信息表单 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFillBasic = (data) => {
   if (!data) return;
+  form.value.aiDependencies = data.aiDependencies;
+  basicSaveId = undefined;
   const flowName = data.flow_name || data.modelName;
   if (flowName) {
     form.value.modelName = flowName;
@@ -609,6 +641,7 @@ const getCurrentBaseline = async () => {
     modelName: designerForm.form.processName || designerFlowInfo.value.modelName || '',
     modelKey: designerForm.form.processKey || designerFlowInfo.value.modelKey || '',
     bpmnXml: latestXml,
+    aiDependencies: stagedDesign.value,
   };
 };
 
@@ -631,6 +664,8 @@ const openDemoChat = async () => {
 /** 可视化设计 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFill = (data) => {
   if (!data) return;
+  stagedDesign.value = data.aiDependencies;
+  designerSaveId = undefined;
   // 填充 BPMN XML 到设计器
   const xml = data.bpmn_xml || data.bpmnXml;
   if (xml && xml.trim()) {
@@ -684,6 +719,8 @@ watch(() => dialog.visible, (val) => {
 // 监听设计器关闭：只收掉 AI 浮窗，会话保留（保存时才清）
 watch(() => designer.visible, (val) => {
   if (!val) {
+    stagedDesign.value = undefined;
+    designerSaveId = undefined;
     aiDesignVisible.value = false;
     aiDesigning.value = false;
     aiDesignProgress.value = '';

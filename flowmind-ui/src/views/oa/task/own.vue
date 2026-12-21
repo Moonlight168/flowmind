@@ -41,6 +41,9 @@
         </el-row>
       </template>
 
+      <el-alert v-if="loadError" type="error" :closable="false" title="任务加载失败">
+        <el-button link type="primary" @click="getList">重试</el-button>
+      </el-alert>
       <el-table v-loading="loading" :data="ownProcessList" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column min-width="180" label="流程编号" align="center" prop="procInsId" :show-overflow-tooltip="true" />
@@ -90,6 +93,7 @@ const { wf_process_status } = proxy.useDict("wf_process_status");
 const {
   rows: ownProcessList,
   loading,
+  loadError,
   showSearch,
   total,
   dateRange,

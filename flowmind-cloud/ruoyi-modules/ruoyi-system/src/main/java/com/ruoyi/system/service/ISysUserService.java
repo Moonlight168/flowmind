@@ -50,6 +50,8 @@ public interface ISysUserService
      */
     public SysUser selectUserById(Long userId);
 
+    List<SysUser> selectNicknames(List<Long> userIds);
+
     /**
      * 根据用户ID查询用户所属角色组
      * 

@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api._sse import stream_error_event, to_async_stream
 from app.api.deps import require_auth
+from app.api.generation_quota import limited_events
 from app.core.auth import TokenUser
 from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode
 from app.domain.dto import ResponseVO
@@ -99,7 +100,8 @@ def _run_design_stream(
 
     return _sse_response(
         to_async_stream(
-            event_stream(), on_error=lambda exc: stream_error_event(exc, trace_id)
+            limited_events(current_user.user_id, event_stream()),
+            on_error=lambda exc: stream_error_event(exc, trace_id),
         )
     )
 

@@ -26,6 +26,8 @@ import com.ruoyi.flowable.workflow.service.IWfTaskService;
 import com.ruoyi.system.api.RemoteUserService;
 import com.ruoyi.system.api.domain.SysUser;
 import com.ruoyi.system.api.model.LoginUser;
+import com.ruoyi.flowable.workflow.service.WorkflowFormService;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -66,6 +68,9 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
     private final IWfCopyService copyService;
 
     @Autowired
+    private WorkflowFormService workflowForms;
+
+    @Autowired
     private ProcessAccessService processAccess;
 
     /**
@@ -97,6 +102,12 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
             : Collections.emptySet();
         // 获取 bpmn 模型
         BpmnModel bpmnModel = repositoryService.getBpmnModel(task.getProcessDefinitionId());
+        if (StringUtils.isNotBlank(task.getFormKey()) && !DelegationState.PENDING.equals(task.getDelegationState())) {
+            ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+                .processDefinitionId(task.getProcessDefinitionId()).singleResult();
+            workflowForms.validate(definition.getDeploymentId(), task.getTaskDefinitionKey(),
+                task.getFormKey(), taskBo.getVariables());
+        }
         identityService.setAuthenticatedUserId(TaskUtils.getUserId());
         if (DelegationState.PENDING.equals(task.getDelegationState())) {
             taskService.addComment(taskBo.getTaskId(), taskBo.getProcInsId(), FlowComment.DELEGATE.getType(), taskBo.getComment());

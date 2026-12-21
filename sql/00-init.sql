@@ -10,3 +10,4 @@ SOURCE /opt/flowmind-sql/ry_20250523.sql;
 SOURCE /opt/flowmind-sql/quartz.sql;
 SOURCE /opt/flowmind-sql/flowable相关表.sql;
 SOURCE /opt/flowmind-sql/wf_draft.sql;
+SOURCE /opt/flowmind-sql/wf_command.sql;

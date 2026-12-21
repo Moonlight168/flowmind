@@ -12,6 +12,7 @@ import com.ruoyi.system.api.domain.SysUser;
 import com.ruoyi.system.api.model.LoginUser;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 用户服务降级处理
@@ -70,6 +71,10 @@ public class RemoteUserFallbackFactory implements FallbackFactory<RemoteUserServ
             @Override
             public R<SysUser> getUserInfoByUserId(Long userId, String source) {
                 return R.fail("获取用户信息失败:" + throwable.getMessage());
+            }
+            @Override
+            public R<Map<Long, String>> nicknames(List<Long> userIds, String source) {
+                return R.fail("获取发起人昵称失败");
             }
         };
     }

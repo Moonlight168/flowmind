@@ -34,6 +34,9 @@
       </template>
 
 
+      <el-alert v-if="loadError" type="error" :closable="false" title="任务加载失败">
+        <el-button link type="primary" @click="getList">重试</el-button>
+      </el-alert>
       <el-table v-loading="loading" :data="claimList">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column min-width="180" label="任务编号" align="center" prop="taskId" :show-overflow-tooltip="true" />
@@ -71,6 +74,7 @@ const { proxy } = getCurrentInstance() ;
 const {
   rows: claimList,
   loading,
+  loadError,
   showSearch,
   total,
   dateRange,

@@ -21,6 +21,8 @@ import com.ruoyi.flowable.workflow.service.IWfDeployFormService;
 import com.ruoyi.flowable.workflow.service.IWfDraftService;
 import com.ruoyi.flowable.workflow.service.IWfFormService;
 import com.ruoyi.flowable.workflow.service.IWfModelService;
+import com.ruoyi.flowable.workflow.service.WorkflowDesignDependencies;
+import com.ruoyi.common.core.exception.ServiceException;
 import com.ruoyi.system.api.model.LoginUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +52,7 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
     private final IWfFormService formService;
     private final IWfDeployFormService deployFormService;
     private final IWfDraftService draftService;
+    private final WorkflowDesignDependencies designDependencies;
 
     @Override
     public TableDataInfo<WfModelVo> list(WfModelBo modelBo, PageQuery pageQuery) {
@@ -202,15 +205,21 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void insertModel(WfModelBo modelBo) {
         Model model = repositoryService.newModel();
         model.setName(modelBo.getModelName());
         model.setKey(modelBo.getModelKey());
-        model.setCategory(modelBo.getCategory());
+        model.setCategory(designDependencies.category(modelBo.getAiDependencies(), modelBo.getCategory()));
         String metaInfo = buildMetaInfo(new WfMetaInfoDto(), modelBo.getDescription());
         model.setMetaInfo(metaInfo);
         // 保存流程模型
         repositoryService.saveModel(model);
+        if (StrUtil.isNotBlank(modelBo.getBpmnXml())) {
+            com.ruoyi.common.security.auth.AuthUtil.checkPermi("workflow:model:save");
+            prepareDesign(modelBo);
+            saveEditorSource(model.getId(), modelBo.getBpmnXml());
+        }
     }
 
     @Override
@@ -221,7 +230,7 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         if (ObjectUtil.isNull(model)) {
             throw new RuntimeException("流程模型不存在！");
         }
-        model.setCategory(modelBo.getCategory());
+        model.setCategory(designDependencies.category(modelBo.getAiDependencies(), modelBo.getCategory()));
         WfMetaInfoDto metaInfoDto = JsonUtils.parseObject(model.getMetaInfo(), WfMetaInfoDto.class);
         String metaInfo = buildMetaInfo(metaInfoDto, modelBo.getDescription());
         model.setMetaInfo(metaInfo);
@@ -237,38 +246,46 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         if (ObjectUtil.isNull(model)) {
             throw new RuntimeException("流程模型不存在！");
         }
-        BpmnModel bpmnModel = ModelUtils.getBpmnModel(modelBo.getBpmnXml());
-        if (ObjectUtil.isEmpty(bpmnModel)) {
-            throw new RuntimeException("获取模型设计失败！");
-        }
+        BpmnModel bpmnModel = prepareDesign(modelBo);
         String processName = bpmnModel.getMainProcess().getName();
-        // 获取开始节点
-        StartEvent startEvent = ModelUtils.getStartEvent(bpmnModel);
-        if (ObjectUtil.isNull(startEvent)) {
-            throw new RuntimeException("开始节点不存在，请检查流程设计是否有误！");
-        }
-        // 获取开始节点配置的表单Key
-        if (StrUtil.isBlank(startEvent.getFormKey())) {
-            throw new RuntimeException("请配置流程表单");
-        }
+        String category = designDependencies.category(modelBo.getAiDependencies(), model.getCategory());
         Model newModel;
         if (Boolean.TRUE.equals(modelBo.getNewVersion())) {
             newModel = repositoryService.newModel();
             newModel.setName(processName);
             newModel.setKey(model.getKey());
-            newModel.setCategory(model.getCategory());
+            newModel.setCategory(category);
             newModel.setMetaInfo(model.getMetaInfo());
             newModel.setVersion(model.getVersion() + 1);
         } else {
             newModel = model;
+            newModel.setCategory(category);
             // 设置流程名称
             newModel.setName(processName);
         }
         // 保存流程模型
         repositoryService.saveModel(newModel);
         // 保存 BPMN XML
-        byte[] bpmnXmlBytes = StringUtils.getBytes(modelBo.getBpmnXml(), StandardCharsets.UTF_8);
-        repositoryService.addModelEditorSource(newModel.getId(), bpmnXmlBytes);
+        saveEditorSource(newModel.getId(), modelBo.getBpmnXml());
+    }
+
+    private BpmnModel prepareDesign(WfModelBo modelBo) {
+        BpmnModel bpmnModel = ModelUtils.getBpmnModel(modelBo.getBpmnXml());
+        if (bpmnModel == null || bpmnModel.getMainProcess() == null) {
+            throw new ServiceException("获取模型设计失败");
+        }
+        if (designDependencies.bindForms(bpmnModel, modelBo.getAiDependencies())) {
+            modelBo.setBpmnXml(ModelUtils.getBpmnXmlStr(bpmnModel));
+        }
+        StartEvent startEvent = ModelUtils.getStartEvent(bpmnModel);
+        if (startEvent == null || StrUtil.isBlank(startEvent.getFormKey())) {
+            throw new ServiceException("请为开始节点配置流程表单");
+        }
+        return bpmnModel;
+    }
+
+    private void saveEditorSource(String modelId, String xml) {
+        repositoryService.addModelEditorSource(modelId, StringUtils.getBytes(xml, StandardCharsets.UTF_8));
     }
 
     @Override

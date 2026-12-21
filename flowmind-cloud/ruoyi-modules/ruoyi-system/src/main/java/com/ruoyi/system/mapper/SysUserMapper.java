@@ -51,6 +51,8 @@ public interface SysUserMapper
      */
     public SysUser selectUserById(Long userId);
 
+    List<SysUser> selectNicknames(@Param("ids") List<Long> userIds);
+
     /**
      * 新增用户信息
      * 

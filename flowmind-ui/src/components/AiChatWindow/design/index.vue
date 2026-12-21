@@ -172,9 +172,8 @@ import AiFloatingWindow from '@/components/AiFloatingWindow/index.vue'
 import MessageItem from '../assistant/MessageItem.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { activeAiWindow } from '@/utils/aiWindow'
-import { addForm } from '@/api/workflow/form'
-import { createGeneratedForm, createPreviewApplication } from './previewApplication'
-import { addCategory, listCategory } from '@/api/workflow/category'
+import { createPreviewApplication } from './previewApplication'
+import { listCategory } from '@/api/workflow/category'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -287,7 +286,6 @@ const previewApplication = createPreviewApplication(value => {
   applying.value = value
   emit('designing', loading.value || value)
 })
-const ensureGeneratedForm = createGeneratedForm(addForm)
 const pendingChoices = ref([])
 const previewBaseline = ref(null)
 const messagesContainer = ref(null)
@@ -774,14 +772,14 @@ const pendingNotices = computed(() => {
   for (const form of pending.forms || []) {
     const fieldCount = form.widgetList?.length || 0
     notices.push(
-      `将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
+      `保存模型时将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
     )
   }
   if (pending.category_checked) {
     notices.push(
       pending.category_exists
         ? `将归入已有流程分类「${pending.category_name}」`
-        : `将一并创建流程分类「${pending.category_name}」`
+        : `保存模型时将创建流程分类「${pending.category_name}」`
     )
   }
   return notices
@@ -854,39 +852,6 @@ async function findCategoryByName(categoryName) {
   return rows.find((item) => item.categoryName === categoryName) || null
 }
 
-function bindFormKeyInBpmnXml(xml, nodeIds, formKey) {
-  if (!xml || !nodeIds?.length) return xml
-  try {
-    const document = new DOMParser().parseFromString(xml, 'application/xml')
-    if (document.querySelector('parsererror')) return xml
-    const targets = new Set(nodeIds.map(String))
-    for (const element of Array.from(document.getElementsByTagName('*'))) {
-      if (targets.has(element.getAttribute('id'))) {
-        element.setAttributeNS('http://flowable.org/bpmn', 'flowable:formKey', formKey)
-      }
-    }
-    return new XMLSerializer().serializeToString(document)
-  } catch {
-    return xml
-  }
-}
-
-/** 按名称取分类，不存在则创建（幂等）。
- *  新增接口不回实体，所以直接沿用提交时的 code —— 不能读响应的 code（那是状态码 200）。 */
-async function ensureCategory(categoryName, code) {
-  const existing = await findCategoryByName(categoryName)
-  if (existing) return existing
-  const created = await addCategory({
-    categoryName,
-    code,
-    remark: 'AI 流程设计自动创建'
-  })
-  if (created?.code !== 200) {
-    throw new Error(created?.msg || `分类「${categoryName}」创建失败`)
-  }
-  return { categoryName, code }
-}
-
 /** 分类可按名称复用；表单草案始终保留模型明确的新建意图。 */
 async function markPendingEntities() {
   const preview = pendingPreview.value
@@ -905,27 +870,25 @@ async function markPendingEntities() {
   }
 }
 
-/** 应用变更前先把缺失的依赖实体建出来，并把引用写回 form_data。
- *  后端对业务库只读，实体创建统一在这里（用户点「应用变更」）完成。 */
-async function materializePendingEntities(formData, pending, isCurrent) {
-  const result = cloneData(formData)
-  for (const draft of pending?.forms || []) {
-    if (!isCurrent()) return null
-    const form = await ensureGeneratedForm(draft)
-    if (!isCurrent()) return null
-    const realKey = `key_${form.formId}`
-    const targets = new Set((draft.node_ids || []).map(String))
-    for (const node of result.nodes || []) {
-      if (targets.has(String(node.id))) node.form_key = realKey
-    }
-    result.bpmn_xml = bindFormKeyInBpmnXml(result.bpmn_xml, draft.node_ids, realKey)
+function stageDependencies(formData, pending) {
+  const result = cloneData(formData);
+  const previous = currentFormData.value.aiDependencies || {};
+  const newForms = (pending?.forms || []).map(form => ({
+    name: form.form_name,
+    content: JSON.stringify({ widgetList: form.widgetList, formConfig: form.formConfig }),
+    nodeIds: form.node_ids.map(String)
+  }));
+  const rebound = new Set(newForms.flatMap(form => form.nodeIds));
+  const retained = (previous.forms || []).map(form => ({
+    ...form,
+    nodeIds: form.nodeIds.filter(id => !rebound.has(id))
+  })).filter(form => form.nodeIds.length);
+  const categoryName = pending?.category_name || previous.categoryName;
+  const categoryCode = pending?.category_name ? result.code : previous.categoryCode;
+  if (newForms.length || retained.length || categoryName) {
+    result.aiDependencies = { forms: [...retained, ...newForms], categoryName, categoryCode };
   }
-  if (pending?.category_name) {
-    if (!isCurrent()) return null
-    const category = await ensureCategory(pending.category_name, result.code)
-    if (category?.code) result.code = category.code
-  }
-  return result
+  return result;
 }
 
 /** 比较流程业务结构，忽略 XML 格式化和画布布局变化，避免点击/拖动画布误触发确认。 */
@@ -978,7 +941,7 @@ async function applyPreview() {
         }
       }
       if (!isCurrent() || pendingPreview.value !== preview) return
-      return materializePendingEntities(preview.form_data, preview.pending_entities, isCurrent)
+      return stageDependencies(preview.form_data, preview.pending_entities)
     }, formData => {
       if (!formData || pendingPreview.value !== preview) return
       currentFormData.value = cloneData(formData)
@@ -997,8 +960,8 @@ async function applyPreview() {
       emit('update:modelValue', false)
     })
   } catch (e) {
-    console.error('创建依赖实体失败:', e)
-    ElMessage.error('创建表单/分类失败，请稍后重试')
+    console.error('应用 AI 设计失败:', e)
+    ElMessage.error('应用 AI 设计失败，请稍后重试')
   }
 }
 

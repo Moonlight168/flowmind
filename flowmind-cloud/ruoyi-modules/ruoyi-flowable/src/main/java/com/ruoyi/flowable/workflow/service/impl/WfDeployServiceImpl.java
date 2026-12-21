@@ -4,7 +4,9 @@ import cn.hutool.core.io.IORuntimeException;
 import cn.hutool.core.io.IoUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ruoyi.common.core.exception.ServiceException;
 import com.ruoyi.flowable.core.domain.ProcessQuery;
+import com.ruoyi.flowable.workflow.domain.bo.WfDraftBo;
 import com.ruoyi.flowable.core.domain.model.PageQuery;
 import com.ruoyi.flowable.core.page.TableDataInfo;
 import com.ruoyi.flowable.factory.FlowServiceFactory;
@@ -129,13 +131,12 @@ public class WfDeployServiceImpl extends FlowServiceFactory implements IWfDeploy
         
         if (SuspensionState.ACTIVE.toString().equals(state)) {
             // 激活
-            repositoryService.activateProcessDefinitionById(definitionId, true, null);
+            repositoryService.activateProcessDefinitionById(definitionId, false, null);
         } else if (SuspensionState.SUSPENDED.toString().equals(state)) {
             // 挂起
-            repositoryService.suspendProcessDefinitionById(definitionId, true, null);
-            
-            // 挂起时删除相关草稿
-            draftService.deleteByDefinitionId(definitionId);
+            repositoryService.suspendProcessDefinitionById(definitionId, false, null);
+        } else {
+            throw new ServiceException("流程状态无效");
         }
     }
 
@@ -158,13 +159,18 @@ public class WfDeployServiceImpl extends FlowServiceFactory implements IWfDeploy
                 .deploymentId(deployId)
                 .list();
                 
-            // 删除相关的草稿
-            for (ProcessDefinition processDefinition : processDefinitions) {
-                draftService.deleteByDefinitionId(processDefinition.getId());
+            for (ProcessDefinition definition : processDefinitions) {
+                var drafts = new WfDraftBo();
+                drafts.setDefinitionId(definition.getId());
+                drafts.setDelFlag("0");
+                if (!definition.isSuspended()
+                    || historyService.createHistoricProcessInstanceQuery()
+                        .processDefinitionId(definition.getId()).count() > 0
+                    || !draftService.queryList(drafts).isEmpty()) {
+                    throw new ServiceException("存在启用中的流程版本、历史实例或草稿。可挂起流程以保留历史");
+                }
             }
-            
-            // 删除部署
-            repositoryService.deleteDeployment(deployId, true);
+            repositoryService.deleteDeployment(deployId, false);
             deployFormMapper.delete(new LambdaQueryWrapper<WfDeployForm>().eq(WfDeployForm::getDeployId, deployId));
         }
     }

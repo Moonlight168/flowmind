@@ -1,5 +1,7 @@
 package com.ruoyi.flowable.workflow.controller;
 
+import com.ruoyi.common.security.annotation.RequiresPermissions;
+
 import cn.hutool.core.bean.BeanUtil;
 import com.ruoyi.common.core.domain.R;
 import com.ruoyi.common.core.utils.poi.ExcelUtil;
@@ -19,6 +21,7 @@ import com.ruoyi.flowable.workflow.service.IWfModelService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import com.ruoyi.flowable.workflow.service.WorkflowCommandService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -43,6 +46,7 @@ import java.util.stream.Collectors;
 public class WfModelController extends BaseController {
 
     private final IWfModelService modelService;
+    private final WorkflowCommandService workflowCommands;
     private final IWfCategoryService categoryService;
 
     /**
@@ -51,6 +55,7 @@ public class WfModelController extends BaseController {
      * @param modelBo 流程模型对象
      * @param pageQuery 分页参数
      */
+    @RequiresPermissions("workflow:model:list")
     @GetMapping("/list")
     public TableDataInfo<WfModelVo> list(WfModelBo modelBo, PageQuery pageQuery) {
         return modelService.list(modelBo, pageQuery);
@@ -62,6 +67,7 @@ public class WfModelController extends BaseController {
      * @param modelBo 流程模型对象
      * @param pageQuery 分页参数
      */
+    @RequiresPermissions("workflow:model:list")
     @GetMapping("/historyList")
     public TableDataInfo<WfModelVo> historyList(WfModelBo modelBo, PageQuery pageQuery) {
         return modelService.historyList(modelBo, pageQuery);
@@ -72,6 +78,7 @@ public class WfModelController extends BaseController {
      *
      * @param modelId 模型主键
      */
+    @RequiresPermissions("workflow:model:query")
     @GetMapping(value = "/{modelId}")
     public R<WfModelVo> getInfo(@NotNull(message = "主键不能为空") @PathVariable("modelId") String modelId) {
         return R.ok(modelService.getModel(modelId));
@@ -82,6 +89,7 @@ public class WfModelController extends BaseController {
      *
      * @param modelId 模型主键
      */
+    @RequiresPermissions("workflow:model:designer")
     @GetMapping(value = "/bpmnXml/{modelId}")
     public R<String> getBpmnXml(@NotNull(message = "主键不能为空") @PathVariable("modelId") String modelId) {
         return R.ok(modelService.queryBpmnXmlById(modelId),"操作成功");
@@ -90,27 +98,39 @@ public class WfModelController extends BaseController {
     /**
      * 新增流程模型
      */
+    @RequiresPermissions("workflow:model:add")
     @PostMapping
     public R<Void> add(@Validated(AddGroup.class) @RequestBody WfModelBo modelBo) {
-        modelService.insertModel(modelBo);
+        workflowCommands.execute("model-add", modelBo.getRequestId(), () -> {
+            modelService.insertModel(modelBo);
+            return "saved";
+        });
         return R.ok(null,"操作成功");
     }
 
     /**
      * 修改流程模型
      */
+    @RequiresPermissions("workflow:model:edit")
     @PutMapping
     public R<Void> edit(@Validated(EditGroup.class) @RequestBody WfModelBo modelBo) {
-        modelService.updateModel(modelBo);
+        workflowCommands.execute("model-edit:" + modelBo.getModelId(), modelBo.getRequestId(), () -> {
+            modelService.updateModel(modelBo);
+            return "saved";
+        });
          return R.ok(null,"操作成功");
     }
 
     /**
      * 保存流程模型
      */
+    @RequiresPermissions("workflow:model:save")
     @PostMapping("/save")
     public R<String> save(@RequestBody WfModelBo modelBo) {
-        modelService.saveModel(modelBo);
+        workflowCommands.execute("model-save:" + modelBo.getModelId(), modelBo.getRequestId(), () -> {
+            modelService.saveModel(modelBo);
+            return "saved";
+        });
          return R.ok(null,"操作成功");
     }
 
@@ -119,6 +139,7 @@ public class WfModelController extends BaseController {
      * @param modelId
      * @return
      */
+    @RequiresPermissions("workflow:model:save")
     @PostMapping("/latest")
     public R<?> latest(@RequestParam String modelId) {
         modelService.latestModel(modelId);
@@ -130,6 +151,7 @@ public class WfModelController extends BaseController {
      *
      * @param modelIds 流程模型主键串
      */
+    @RequiresPermissions("workflow:model:remove")
     @DeleteMapping("/{modelIds}")
     public R<String> remove(@NotEmpty(message = "主键不能为空") @PathVariable String[] modelIds) {
         modelService.deleteByIds(Arrays.asList(modelIds));
@@ -141,6 +163,7 @@ public class WfModelController extends BaseController {
      *
      * @param modelId 流程模型主键
      */
+    @RequiresPermissions("workflow:model:deploy")
     @PostMapping("/deploy")
     public AjaxResult deployModel(@RequestParam String modelId) {
         return toAjax(modelService.deployModel(modelId));
@@ -149,6 +172,7 @@ public class WfModelController extends BaseController {
     /**
      * 导出流程模型数据
      */
+    @RequiresPermissions("workflow:model:export")
     @PostMapping("/export")
     public void export(WfModelBo modelBo, HttpServletResponse response) {
         List<WfModelVo> list =  modelService.list(modelBo);

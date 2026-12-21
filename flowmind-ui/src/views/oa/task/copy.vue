@@ -26,6 +26,9 @@
         </el-row>
       </template>
 
+      <el-alert v-if="loadError" type="error" :closable="false" title="任务加载失败">
+        <el-button link type="primary" @click="getList">重试</el-button>
+      </el-alert>
       <el-table v-loading="loading" :data="copyList">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column show-overflow-tooltip min-width="160" label="抄送编号" align="center" prop="copyId" />
@@ -61,6 +64,7 @@ const router = useRouter();
 const {
   rows: copyList,
   loading,
+  loadError,
   showSearch,
   total,
   queryFormRef,

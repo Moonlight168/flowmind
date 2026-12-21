@@ -3,6 +3,7 @@ package com.ruoyi.system.controller;
 import java.io.IOException;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
@@ -409,5 +410,17 @@ public class SysUserController extends BaseController
     {
         SysUser user = userService.selectUserById(userId);
         return R.ok(user);
+    }
+
+    @InnerAuth
+    @PostMapping("/nicknames")
+    public R<Map<Long, String>> nicknames(@RequestBody List<Long> userIds) {
+        if (userIds.size() > 200) {
+            return R.fail("每次最多查询 200 位用户");
+        }
+        Map<Long, String> names = new java.util.HashMap<>();
+        userService.selectNicknames(userIds).forEach(user ->
+            names.put(user.getUserId(), user.getNickName() == null ? "" : user.getNickName()));
+        return R.ok(names);
     }
 }

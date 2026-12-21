@@ -8,8 +8,6 @@ services:
     container_name: flowmind-mysql
     image: mysql:5.7
     restart: always
-    ports:
-      - "13306:3306"
     volumes:
       - ../cloud/mysql/conf:/etc/mysql/conf.d
       - ../cloud/mysql/logs:/logs
@@ -39,18 +37,17 @@ services:
     container_name: flowmind-redis
     image: redis:7-alpine
     restart: always
-    ports:
-      - "16379:6379"
     volumes:
       - ../cloud/redis/conf/redis.conf:/flowmind/redis/redis.conf
       - ../cloud/redis/data:/data
-    command: redis-server /flowmind/redis/redis.conf
+    command: ["sh", "-ec", "exec redis-server /flowmind/redis/redis.conf --requirepass \"$$REDIS_PASSWORD\""]
     environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       TZ: Asia/Shanghai
     networks:
       - flowmind-network
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -73,7 +70,7 @@ services:
     restart: always
     environment:
       MODE: standalone
-      NACOS_AUTH_ENABLE: "false"
+      NACOS_AUTH_ENABLE: "true"
       NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?NACOS_AUTH_TOKEN is required}
       NACOS_AUTH_IDENTITY_KEY: serverIdentity
       NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:?NACOS_AUTH_IDENTITY_VALUE is required}
@@ -82,11 +79,6 @@ services:
     volumes:
       - ../cloud/nacos/logs:/home/nacos/logs
       - ../cloud/nacos/conf/application.properties:/home/nacos/conf/application.properties
-    ports:
-      - "18848:8848"
-      - "19090:8080"
-      - "19848:9848"
-      - "19849:9849"
     depends_on:
       flowmind-mysql:
         condition: service_healthy
@@ -110,8 +102,13 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
       - SPRING_CLOUD_SENTINEL_TRANSPORT_DASHBOARD=flowmind-sentinel:8858
       - REDIS_HOST=flowmind-redis
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       - TZ=Asia/Shanghai
     depends_on:
@@ -138,7 +135,12 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
       - REDIS_HOST=flowmind-redis
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       - TZ=Asia/Shanghai
     depends_on:
@@ -165,7 +167,14 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      - SPRING_DATASOURCE_DRUID_STAT_VIEW_SERVLET_ENABLED=false
       - REDIS_HOST=flowmind-redis
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       - TZ=Asia/Shanghai
     depends_on:
@@ -192,7 +201,14 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      - SPRING_DATASOURCE_DRUID_STAT_VIEW_SERVLET_ENABLED=false
       - REDIS_HOST=flowmind-redis
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       - TZ=Asia/Shanghai
     depends_on:
@@ -219,6 +235,12 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      - SPRING_DATASOURCE_DRUID_STAT_VIEW_SERVLET_ENABLED=false
       - TZ=Asia/Shanghai
     depends_on:
       flowmind-nacos:
@@ -242,6 +264,12 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      - SPRING_DATASOURCE_DRUID_STAT_VIEW_SERVLET_ENABLED=false
       - TZ=Asia/Shanghai
     depends_on:
       flowmind-nacos:
@@ -265,6 +293,12 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      - SPRING_DATASOURCE_DRUID_STAT_VIEW_SERVLET_ENABLED=false
       - TZ=Asia/Shanghai
     depends_on:
       flowmind-nacos:
@@ -288,6 +322,10 @@ services:
       - SPRING_PROFILES_ACTIVE=prod
       - SPRING_CLOUD_NACOS_DISCOVERY_SERVER_ADDR=flowmind-nacos:8848
       - SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR=flowmind-nacos:8848
+      - SPRING_CLOUD_NACOS_DISCOVERY_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_DISCOVERY_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
+      - SPRING_CLOUD_NACOS_CONFIG_USERNAME=${NACOS_USERNAME:-nacos}
+      - SPRING_CLOUD_NACOS_CONFIG_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
       - TZ=Asia/Shanghai
     depends_on:
       flowmind-nacos:
@@ -320,6 +358,7 @@ services:
       - TZ=Asia/Shanghai
       # Redis 配置
       - REDIS_HOST=flowmind-redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       # 服务配置
       # 注意：SERVICE_PORT 只是历史遗留，服务本身不读它（AppSettings 用 APP_PORT）。
@@ -330,7 +369,11 @@ services:
       - BACKEND_BASE_URL=http://flowmind-gateway:9001
       # Nacos 配置（覆盖 .env 中的 localhost）
       - NACOS_SERVER_ADDR=flowmind-nacos:8848
+      - NACOS_USERNAME=${NACOS_USERNAME:-nacos}
+      - NACOS_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
       - NACOS_REGISTER_IP=flowmind-ai-service
+      - AI_QUOTA_CONCURRENT=${AI_QUOTA_CONCURRENT:-2}
+      - AI_QUOTA_DAILY=${AI_QUOTA_DAILY:-100}
       # Langfuse 链路监控（覆盖 .env 中的 localhost:13001）
       # Langfuse 为独立可选栈，未启动时 SDK 仅告警降级，不阻塞业务。
       - LANGFUSE_BASE_URL=http://flowmind-langfuse-web:3000

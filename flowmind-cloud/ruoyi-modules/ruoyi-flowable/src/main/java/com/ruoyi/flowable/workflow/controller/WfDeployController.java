@@ -1,5 +1,7 @@
 package com.ruoyi.flowable.workflow.controller;
 
+import com.ruoyi.common.security.annotation.RequiresPermissions;
+
 import com.ruoyi.common.core.domain.R;
 import com.ruoyi.common.core.web.controller.BaseController;
 import com.ruoyi.flowable.core.domain.ProcessQuery;
@@ -37,6 +39,7 @@ public class WfDeployController extends BaseController {
     /**
      * 查询流程部署列表
      */
+    @RequiresPermissions("workflow:deploy:list")
     @GetMapping("/list")
     public TableDataInfo<WfDeployVo> list(ProcessQuery processQuery, PageQuery pageQuery) {
         return deployService.queryPageList(processQuery, pageQuery);
@@ -45,6 +48,7 @@ public class WfDeployController extends BaseController {
     /**
      * 查询流程部署版本列表
      */
+    @RequiresPermissions("workflow:deploy:list")
     @GetMapping("/publishList")
     public TableDataInfo<WfDeployVo> publishList(@RequestParam String processKey, PageQuery pageQuery) {
         return deployService.queryPublishList(processKey, pageQuery);
@@ -56,6 +60,7 @@ public class WfDeployController extends BaseController {
      * @param state 状态（active:激活 suspended:挂起）
      * @param definitionId 流程定义ID
      */
+    @RequiresPermissions("workflow:deploy:status")
     @PutMapping(value = "/changeState")
     public R<Void> changeState(@RequestParam String state, @RequestParam String definitionId) {
         deployService.updateState(definitionId, state);
@@ -67,6 +72,7 @@ public class WfDeployController extends BaseController {
      * @param definitionId 流程定义ID
      * @return
      */
+    @RequiresPermissions("workflow:deploy:query")
     @GetMapping("/bpmnXml/{definitionId}")
     public R<String> getBpmnXml(@PathVariable(value = "definitionId") String definitionId) {
         return R.ok( deployService.queryBpmnXmlById(definitionId),null);
@@ -76,6 +82,7 @@ public class WfDeployController extends BaseController {
      * 删除流程模型
      * @param deployIds 流程部署ids
      */
+    @RequiresPermissions("workflow:deploy:remove")
     @DeleteMapping("/{deployIds}")
     public R<String> remove(@NotEmpty(message = "主键不能为空") @PathVariable String[] deployIds) {
         deployService.deleteByIds(Arrays.asList(deployIds));
@@ -87,6 +94,7 @@ public class WfDeployController extends BaseController {
      *
      * @param deployId 流程部署id
      */
+    @RequiresPermissions("workflow:deploy:query")
     @GetMapping("/form/{deployId}")
     public R<?> start(@PathVariable(value = "deployId") String deployId) {
         WfFormVo formVo = deployFormService.selectDeployFormByDeployId(deployId);
