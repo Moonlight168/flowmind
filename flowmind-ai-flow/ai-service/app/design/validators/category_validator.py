@@ -50,7 +50,16 @@ class CategoryValidator:
             )
 
         # CAT_C002: code 命名规范
-        if not code or not CODE_PATTERN.match(code):
+        uses_existing = context.design_type == "flow_design" and context.mode == "basic"
+        existing_code = (
+            resolve_category_code(code, context.available_categories)
+            if uses_existing
+            else None
+        )
+        creates_category = not uses_existing or (
+            bool(output.get("category_name")) and existing_code is None
+        )
+        if not code or (creates_category and not CODE_PATTERN.fullmatch(code)):
             errors.append(
                 ValidationError(
                     "CAT_C002", f"分类编码不符合 [a-z][a-z0-9_]* 规范: '{code}'"
@@ -79,7 +88,7 @@ class CategoryValidator:
                     )
             elif context.design_type == "flow_design" and context.mode == "basic":
                 # 选用：code 应已存在
-                if code not in _category_codes(context.available_categories):
+                if existing_code is None:
                     errors.append(
                         ValidationError(
                             "CAT_C003",
@@ -126,3 +135,13 @@ def _category_codes(categories: list[dict]) -> set[str]:
         for category in categories
         if category.get("code") is not None
     }
+
+
+def resolve_category_code(code: str, categories: list[dict]) -> str | None:
+    """优先精确匹配，其次接受唯一的大小写等价编码。"""
+    candidates = _category_codes(categories)
+    code = code.strip()
+    if code in candidates:
+        return code
+    matches = [stored for stored in candidates if stored.casefold() == code.casefold()]
+    return matches[0] if len(matches) == 1 else None

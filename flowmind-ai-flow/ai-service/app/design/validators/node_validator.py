@@ -59,7 +59,7 @@ class NodeValidator:
                     )
                 )
 
-            candidate_groups = node.get("candidate_groups") or []
+            candidate_groups = _candidate_values(node.get("candidate_groups"))
             if candidate_groups and context.roles_lookup_complete:
                 available_role_keys = {
                     f"ROLE{role.get('roleId')}"
@@ -106,18 +106,20 @@ class NodeValidator:
                     )
                 )
 
-        # NODE_N004: USER_TASK 至少 1 个审批/表单字段非空
+        # NODE_N004: 表单和标注类型本身不会产生办理人
         for node in nodes:
             if (node.get("type") or "").upper() != "USER_TASK":
                 continue
-            if not any(
-                node.get(f)
-                for f in ("form_key", "candidate_groups", "assignee", "data_type")
+            has_assignee = bool(str(node.get("assignee") or "").strip())
+            if not (
+                has_assignee
+                or _candidate_values(node.get("candidate_groups"))
+                or _candidate_values(node.get("candidate_users"))
             ):
                 errors.append(
                     ValidationError(
                         "NODE_N004",
-                        f"审批节点 '{node.get('name')}' 未绑定表单或审批人（form_key/candidate_groups/assignee 至少一项）",
+                        f"审批节点 '{node.get('name')}' 缺少办理人，请指定审批人、候选用户或候选角色",
                         element_id=node.get("id"),
                     )
                 )
@@ -181,6 +183,18 @@ class NodeValidator:
                 )
 
         return ValidationResult.from_errors(errors + warnings)
+
+
+def _candidate_values(value: object) -> set[str]:
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, list):
+        return set()
+    return {
+        candidate.strip()
+        for candidate in value
+        if isinstance(candidate, str) and candidate.strip()
+    }
 
 
 def _form_key_exists(form_key: str, available_forms: list[dict]) -> bool:

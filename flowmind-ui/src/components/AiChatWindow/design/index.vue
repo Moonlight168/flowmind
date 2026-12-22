@@ -64,7 +64,7 @@
         :key="index"
         :message="msg"
       />
-      <div v-if="loading" class="message assistant flex gap-3 mb-4">
+      <div v-if="loading" class="message assistant flex gap-3 mb-4" role="status" aria-live="polite">
         <div class="message-avatar flex-shrink-0 flex items-center justify-center text-blue-500">
           <el-icon :size="20"><ChatDotRound /></el-icon>
         </div>
@@ -87,6 +87,9 @@
         </el-button>
       </div>
       <template v-if="!previewCollapsed">
+      <p v-if="pendingPreview.continued" class="change-preview__pending">
+        本轮基于上一版候选继续修改，应用时会写入完整候选。
+      </p>
       <div
         v-for="(notice, index) in pendingNotices"
         :key="index"
@@ -123,7 +126,7 @@
         </div>
       </dl>
       <div class="change-preview__actions">
-        <el-button @click="discardPreview">放弃</el-button>
+        <el-button :disabled="loading || applying" @click="discardPreview">放弃</el-button>
         <el-button type="primary" :loading="applying" :disabled="loading || applying" @click="applyPreview">应用变更</el-button>
       </div>
       </template>
@@ -143,19 +146,20 @@
     <div class="dialog-footer">
       <el-input
         v-model="inputText"
-        placeholder="请描述您的需求"
+        :placeholder="pendingPreview ? '继续修改当前候选' : '请描述您的需求'"
         @keydown.enter="handleSend"
         :disabled="loading"
         size="default"
         maxlength="2000"
       />
+      <el-button v-if="loading" type="info" plain @click="stopDesign">停止生成</el-button>
       <el-button
+        v-else
         class="send-button"
         type="primary"
         :icon="Promotion"
         @click="handleSend"
-        :loading="loading"
-        :disabled="!inputText.trim() || loading || applying"
+        :disabled="!inputText.trim() || applying"
         aria-label="发送消息"
         title="发送"
       />
@@ -290,6 +294,7 @@ const pendingChoices = ref([])
 const previewBaseline = ref(null)
 const messagesContainer = ref(null)
 const requestController = ref(null)
+let activePrompt = ''
 // 统一维护当前表单数据：AI 更新和外部修改都同步到这里
 const currentFormData = ref({})
 const previewCollapsed = ref(false)
@@ -330,7 +335,10 @@ const flowKey = computed(() => {
   return generation.value > 0 ? `${rawFlowKey.value}#${generation.value}` : rawFlowKey.value
 })
 
-watch(flowKey, () => { discardPreview() }, { flush: 'sync' })
+watch(flowKey, () => {
+  cancelCurrentRequest()
+  discardPreview()
+}, { flush: 'sync' })
 
 /** 读回当前对象的会话代号（没清空过就是 0）。
  *  存的是纯数字字符串，pruneStore 判定不了 savedAt 就会保留它 —— 这是有意的：
@@ -637,6 +645,15 @@ function cancelCurrentRequest() {
   emit('designing', false)
 }
 
+function stopDesign() {
+  if (!requestController.value) return
+  if (!inputText.value) inputText.value = activePrompt
+  cancelCurrentRequest()
+  messages.value.push({ role: 'assistant', content: '已停止接收本轮结果，可修改需求后重新发送。', local: true })
+  saveSession()
+  scrollToBottom()
+}
+
 async function refreshBaseline() {
   // 每轮发送前从宿主取最新画布/数据：AI 增量必须基于用户当前的最新修改，
   // 而不是打开浮窗那一刻的冻结快照。
@@ -651,104 +668,111 @@ async function refreshBaseline() {
   }
 }
 
-async function handleSend() {
-  if (!inputText.value.trim() || loading.value || applying.value) return
-  discardPreview()
-
+async function handleSend(keyEvent) {
+  if (keyEvent?.isComposing || !inputText.value.trim() || loading.value || applying.value) return
+  const previousPreview = pendingPreview.value
   const userInput = inputText.value.trim()
   inputText.value = ''
+  activePrompt = userInput
   pendingChoices.value = []
-
-  // v0 必须在追加本轮输入之前生成，否则快照会带上本轮消息。
-  // 正常已在会话恢复时建好，这里只兜住异步竞态。
-  await ensureBaselineVersion()
-
-  // 停在旧版本时继续生成 = 分叉：截断当前显示范围之后的历史，再追加本轮输入
-  let forkBackendCount = null
-  if (displayLimit.value != null && displayLimit.value < messages.value.length) {
-    const versions = getVersions()
-    forkBackendCount = versions[currentVersionIndex.value]?.backendCount ?? null
-    messages.value = messages.value.slice(0, displayLimit.value)
-  }
-  displayLimit.value = null
-
-  messages.value.push({ role: 'user', content: userInput })
-  scrollToBottom()
-
   loading.value = true
-  progressText.value = ''
+  progressText.value = '正在准备生成'
   emit('designing', true)
   const controller = new AbortController()
   requestController.value = controller
-  let wasAborted = false
 
   try {
-    await refreshBaseline()
+    await ensureBaselineVersion()
+    if (requestController.value !== controller) return
+    const forkBackendCount = useSelectedHistory()
+    messages.value.push({ role: 'user', content: userInput })
+    scrollToBottom()
+
+    if (!previousPreview) await refreshBaseline()
+    if (requestController.value !== controller) return
     await designStream(props.designType, {
       user_input: userInput,
-      current_form_data: currentFormData.value,
+      current_form_data: getDesignBaseline(previousPreview),
       mode: props.mode,
       thread_id: flowKey.value,
       history_count: forkBackendCount
-    }, (event) => {
-      if (requestController.value !== controller) return
-      if (event.type === 'progress') {
-        progressText.value = event.message
-        emit('progress', event.message)
-      } else if (event.type === 'done') {
-        const data = event
-        if (typeof data.message_count === 'number') {
-          lastBackendCount.value = data.message_count
-        }
-        pendingChoices.value = data.status === 'needs_input' && Array.isArray(data.choices)
-          ? data.choices
-          : []
-        // 回退指令：恢复到目标版本（后端判别返回 rollback）
-        if (data.kind === 'rollback') {
-          const target = data.target
-          const index = target === 'start' ? 0 : currentVersionIndex.value - 1
-          if (index >= 0 && index !== currentVersionIndex.value) {
-            jumpToVersion(index)
-            messages.value.push({ role: 'assistant', content: data.message || '已回退到指定版本', local: true })
-          } else {
-            messages.value.push({ role: 'assistant', content: '没有可回退的版本', local: true })
-          }
-          scrollToBottom()
-        } else if (data.status === 'ready' && data.form_data != null) {
-          previewBaseline.value = cloneData(currentFormData.value)
-          pendingPreview.value = data
-          previewCollapsed.value = false
-          emit('preview', data.form_data)
-          markPendingEntities()
-        }
-        if (data.message && data.kind !== 'rollback') {
-          messages.value.push({ role: 'assistant', content: data.message })
-          scrollToBottom()
-        }
-      } else if (event.type === 'error') {
-        messages.value.push({ role: 'assistant', content: event.message || '服务暂时不可用，请稍后重试。', local: true })
-        scrollToBottom()
-      }
+    }, event => {
+      if (requestController.value === controller) handleDesignEvent(event, previousPreview, userInput)
     }, controller.signal)
   } catch (error) {
-    if (error?.name === 'AbortError') {
-      wasAborted = true
-      return
-    }
+    if (requestController.value !== controller || error?.name === 'AbortError') return
     console.error('AI 设计失败:', error)
-    // error.message 已在 sse.js 里收敛成面向用户的文案，不再显示状态码
-    const reason = error instanceof Error && error.message ? error.message : '服务暂时不可用，请稍后重试'
-    messages.value.push({ role: 'assistant', content: `抱歉，${reason}`, local: true })
-    scrollToBottom()
+    showDesignError(error?.message, userInput)
   } finally {
     if (requestController.value === controller) {
       requestController.value = null
       loading.value = false
       progressText.value = ''
       emit('designing', false)
-      if (!wasAborted) saveSession()
+      saveSession()
     }
   }
+}
+
+function useSelectedHistory() {
+  let historyCount = null
+  if (displayLimit.value != null && displayLimit.value < messages.value.length) {
+    historyCount = getVersions()[currentVersionIndex.value]?.backendCount ?? null
+    messages.value = messages.value.slice(0, displayLimit.value)
+  }
+  displayLimit.value = null
+  return historyCount
+}
+
+function getDesignBaseline(preview) {
+  if (!preview) return currentFormData.value
+  const baseline = cloneData(preview.form_data)
+  const dependencies = preview.pending_entities
+  if (dependencies?.forms?.length) baseline.new_forms = dependencies.forms
+  if (dependencies?.category_name) baseline.category_name = dependencies.category_name
+  return baseline
+}
+
+function handleDesignEvent(event, previousPreview, userInput) {
+  if (event.type === 'progress') {
+    progressText.value = event.message
+    emit('progress', event.message)
+    return
+  }
+  if (event.type === 'error' || (event.type === 'done' && event.status === 'error')) {
+    showDesignError(event.message, userInput)
+    return
+  }
+  if (event.type !== 'done') return
+  if (typeof event.message_count === 'number') lastBackendCount.value = event.message_count
+  pendingChoices.value = event.status === 'needs_input' && Array.isArray(event.choices) ? event.choices : []
+
+  if (event.kind === 'rollback') {
+    discardPreview()
+    const index = event.target === 'start' ? 0 : currentVersionIndex.value - 1
+    if (index >= 0 && index !== currentVersionIndex.value) jumpToVersion(index)
+    ElMessage.info(index >= 0 ? (event.message || '已回退到指定版本') : '没有可回退的版本')
+  } else if (event.status === 'ready' && event.form_data != null) {
+    if (!previousPreview) previewBaseline.value = cloneData(currentFormData.value)
+    pendingPreview.value = { ...event, continued: Boolean(previousPreview) }
+    previewCollapsed.value = false
+    emit('preview', event.form_data)
+    markPendingEntities()
+  }
+  if (event.message && event.kind !== 'rollback') {
+    messages.value.push({ role: 'assistant', content: event.message })
+  }
+  scrollToBottom()
+}
+
+function showDesignError(message, userInput) {
+  if (!inputText.value) inputText.value = userInput
+  messages.value.push({
+    role: 'assistant',
+    content: message || 'AI 服务暂时不可用，请稍后重试。',
+    local: true
+  })
+  scrollToBottom()
 }
 
 function scrollToBottom() {
@@ -921,7 +945,7 @@ function normalizeBpmnXml(xml) {
 async function applyPreview() {
   const preview = pendingPreview.value
   if (!preview || applying.value || loading.value) return
-  const backendCount = lastBackendCount.value
+  const backendCount = preview.message_count ?? lastBackendCount.value
   const threadId = flowKey.value
   try {
     await previewApplication.run(async isCurrent => {
@@ -946,6 +970,7 @@ async function applyPreview() {
       if (!formData || pendingPreview.value !== preview) return
       currentFormData.value = cloneData(formData)
       emit('fill', formData)
+      lastBackendCount.value = backendCount
       saveVersion(formData)
       if (backendCount != null) {
         rollbackDesignState(props.designType, {

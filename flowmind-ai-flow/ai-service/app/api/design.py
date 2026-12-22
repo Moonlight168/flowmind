@@ -18,7 +18,7 @@ from app.api._sse import stream_error_event, to_async_stream
 from app.api.deps import require_auth
 from app.api.generation_quota import limited_events
 from app.core.auth import TokenUser
-from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode
+from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode, FlowDesignException
 from app.domain.dto import ResponseVO
 from app.domain.dto.design_request import DesignRequestDTO, RollbackRequestDTO
 from app.graph.design_graph import (
@@ -32,13 +32,15 @@ router = APIRouter(prefix="/design", tags=["设计"])
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
-def _safe_stream_error(trace_id: str) -> str:
+def _safe_stream_error(
+    trace_id: str, message: str = "AI 服务暂时异常，请稍后重试"
+) -> str:
     event = {
         "type": "error",
         "status": "error",
         "error_type": ErrorCode.INTERNAL.value,
         "retryable": True,
-        "message": "AI 服务暂时异常，请稍后重试",
+        "message": message,
         "trace_id": trace_id,
     }
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
@@ -96,7 +98,13 @@ def _run_design_stream(
             # 兜底捕获全部异常：白名单外的异常类型（如 XML 解析错误）
             # 会穿透到桥接层导致流静默截断，这里统一转为 error 事件并记日志。
             logger.error(f"设计流式处理异常: {exc}", exc_info=True)
-            yield _safe_stream_error(trace_id)
+            if (
+                isinstance(exc, FlowDesignException)
+                and exc.details.get("stage") == "lock"
+            ):
+                yield _safe_stream_error(trace_id, exc.message)
+            else:
+                yield _safe_stream_error(trace_id)
 
     return _sse_response(
         to_async_stream(

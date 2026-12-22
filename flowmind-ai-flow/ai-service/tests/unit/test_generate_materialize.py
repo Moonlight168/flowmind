@@ -30,7 +30,11 @@ def test_complete_form_draft_is_exposed_without_inserting_temporary_key():
                 {
                     "type": "input",
                     "formItemFlag": True,
-                    "options": {"name": "reason", "label": "申请原因", "required": True},
+                    "options": {
+                        "name": "reason",
+                        "label": "申请原因",
+                        "required": True,
+                    },
                 }
             ],
             "formConfig": {},
@@ -48,6 +52,30 @@ def test_flow_without_form_draft_leaves_form_key_untouched():
 
     assert "new_forms" not in payload
     assert "form_key" not in payload["nodes"][0]
+
+
+@pytest.mark.parametrize(
+    "changes, keeps_draft",
+    [
+        ({"name": "新的开始节点"}, True),
+        ({"form_key": "key_1"}, False),
+    ],
+)
+def test_follow_up_retains_unmodified_pending_form(
+    changes: dict, keeps_draft: bool
+) -> None:
+    draft = {"form_name": "申请单", "node_ids": ["start"], "widgetList": []}
+    baseline = {
+        "nodes": [{"id": "start", "type": "START_EVENT", "name": "开始"}],
+        "new_forms": [draft],
+    }
+    result = {
+        "operations": [{"op": "update_node", "node_id": "start", "changes": changes}]
+    }
+
+    payload = _materialize_result(result, "flow_design", baseline, "design")
+
+    assert payload.get("new_forms") == ([draft] if keeps_draft else None)
 
 
 def test_generated_form_draft_rejects_unknown_target_node():

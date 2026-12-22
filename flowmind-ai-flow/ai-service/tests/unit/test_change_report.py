@@ -8,6 +8,8 @@ build_change_report 把表单/流程模型的操作翻译成面向用户的摘�
 import json
 
 from app.design.change_report import build_change_report
+from app.design.operations import apply_design_operations
+from app.design.vform3_transformer import transform_to_vform3
 
 
 def _widget(name: str, label: str, **options) -> dict:
@@ -32,7 +34,10 @@ def _lines(details: list[dict]) -> list[str]:
 
 def test_form_replace_on_new_form_reports_generated_fields():
     result = {
-        "widgetList": [_widget("applicant_name", "申请人"), _widget("leave_type", "请假类型")]
+        "widgetList": [
+            _widget("applicant_name", "申请人"),
+            _widget("leave_type", "请假类型"),
+        ]
     }
 
     summary, details = build_change_report(
@@ -40,12 +45,16 @@ def test_form_replace_on_new_form_reports_generated_fields():
     )
 
     assert summary == "生成 2 个字段"
-    assert details == [{"action": "replace", "label": "生成 2 个字段", "detail": "申请人、请假类型"}]
+    assert details == [
+        {"action": "replace", "label": "生成 2 个字段", "detail": "申请人、请假类型"}
+    ]
 
 
 def test_form_replace_on_existing_form_reports_scale_change():
     baseline = _form_baseline(_widget("a", "甲"), _widget("b", "乙"))
-    result = {"widgetList": [_widget("a", "甲"), _widget("b", "乙"), _widget("c", "丙")]}
+    result = {
+        "widgetList": [_widget("a", "甲"), _widget("b", "乙"), _widget("c", "丙")]
+    }
 
     summary, details = build_change_report(
         "form_design", [{"op": "replace_form"}], baseline, result
@@ -117,7 +126,33 @@ def test_update_reads_old_value_from_nested_baseline():
 
     _, details = build_change_report("form_design", operations, baseline, {})
 
-    assert _lines(details) == ["修改 1 个字段：请假类型 · 默认值 未设置 → personal、必填 否 → 是"]
+    assert _lines(details) == [
+        "修改 1 个字段：请假类型 · 默认值 未设置 → personal、必填 否 → 是"
+    ]
+
+
+def test_flat_required_update_matches_vform_preview() -> None:
+    widget = {
+        "id": "textarea_1",
+        "key": 1,
+        "type": "textarea",
+        "options": {"name": "reason", "label": "请假事由", "required": True},
+    }
+    baseline = {"widgetList": [widget]}
+    operations = [
+        {"op": "update_widget", "widget_name": "reason", "changes": {"required": False}}
+    ]
+    materialized = apply_design_operations("form_design", baseline, operations)
+    preview = transform_to_vform3(materialized, baseline)
+
+    assert preview["widgetList"][0]["options"]["required"] is False
+    assert _lines(
+        build_change_report("form_design", operations, baseline, preview)[1]
+    ) == ["修改 1 个字段：请假事由 · 必填 是 → 否"]
+    assert build_change_report("form_design", operations, baseline, baseline) == (
+        "未修改字段",
+        [],
+    )
 
 
 def test_remove_and_move_use_baseline_label_and_group_separately():
@@ -125,7 +160,9 @@ def test_remove_and_move_use_baseline_label_and_group_separately():
         {"op": "remove_widget", "widget_name": "old_field"},
         {"op": "move_widget", "widget_name": "leave_reason"},
     ]
-    baseline = _form_baseline(_widget("old_field", "旧字段"), _widget("leave_reason", "请假事由"))
+    baseline = _form_baseline(
+        _widget("old_field", "旧字段"), _widget("leave_reason", "请假事由")
+    )
 
     summary, details = build_change_report("form_design", operations, baseline, {})
 
@@ -259,8 +296,7 @@ def test_flow_assignment_preview_uses_business_labels_and_role_name():
             "action": "update",
             "label": "修改 1 个节点",
             "detail": (
-                "直属主管审批 · 审批方式 发起人 → 角色、"
-                "候选角色 未设置 → 超级管理员"
+                "直属主管审批 · 审批方式 发起人 → 角色、" "候选角色 未设置 → 超级管理员"
             ),
         }
     ]
@@ -270,7 +306,9 @@ def test_form_replace_preview_summarizes_required_and_options():
     result = {
         "widgetList": [
             _widget("reason", "审批意见", required=True),
-            _widget("result", "审批结论", optionItems=[{"label": "通过"}, {"label": "驳回"}]),
+            _widget(
+                "result", "审批结论", optionItems=[{"label": "通过"}, {"label": "驳回"}]
+            ),
         ]
     }
 

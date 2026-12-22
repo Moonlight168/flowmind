@@ -11,6 +11,7 @@ mock 点：
 """
 
 import importlib
+from threading import Event
 from typing import Any
 
 import httpx
@@ -131,6 +132,25 @@ def test_stream_design_workflow(chain, monkeypatch):
     assert events[-1]["form_data"]["bpmn_xml"]
     phases = [e.get("phase") for e in events if e["type"] == "progress"]
     assert phases == ["prepare", "design", "review", "format"]
+
+
+def test_design_progress_is_sent_while_model_is_pending(chain, monkeypatch) -> None:
+    release_model = Event()
+    _mock_llm(monkeypatch, [_FLOW_RESULT])
+
+    def wait_for_progress(**kwargs: object) -> dict:
+        assert release_model.wait(4), "设计进度在模型调用结束前应已到达"
+        return _FLOW_RESULT
+
+    monkeypatch.setattr(react_agent_node, "run_react_agent", wait_for_progress)
+    events = stream_design_workflow("flow_design", "设计请假审批流程", "progress-check")
+    try:
+        assert next(events)["phase"] == "prepare"
+        assert next(events)["phase"] == "design"
+    finally:
+        release_model.set()
+
+    assert list(events)[-1]["status"] == "ready"
 
 
 def test_flow_design_full_chain(chain, monkeypatch):

@@ -15,6 +15,38 @@ _DATA_TYPE_ALIASES = {
     "DEPT": "DEPTS",
 }
 
+_WIDGET_PROPERTIES = {
+    "id",
+    "key",
+    "type",
+    "icon",
+    "formItemFlag",
+    "widgetList",
+    "cols",
+    "tabs",
+    "rows",
+    "category",
+    "internal",
+}
+
+
+def split_widget_changes(
+    changes: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """把模型偶尔平铺的字段配置放回 VForm3 options，显式 options 优先。"""
+    attributes = {
+        key: value for key, value in changes.items() if key in _WIDGET_PROPERTIES
+    }
+    options = {
+        key: value
+        for key, value in changes.items()
+        if key not in _WIDGET_PROPERTIES and key != "options"
+    }
+    explicit = changes.get("options")
+    if explicit is not None and not isinstance(explicit, dict):
+        raise ValueError("表单字段的 options 必须是对象")
+    return attributes, {**options, **(explicit or {})}
+
 
 def apply_design_operations(
     design_type: str,
@@ -288,8 +320,9 @@ def _change_form_widget(result: dict[str, Any], operation: dict[str, Any]) -> No
         container.remove(widget)
         container.insert(_widget_insert_index(container, after_name), widget)
     else:
-        changes = deepcopy(operation.get("changes") or {})
-        option_changes = changes.pop("options", None)
+        changes, option_changes = split_widget_changes(
+            deepcopy(operation.get("changes") or {})
+        )
         widget.update(changes)
         if option_changes:
             widget.setdefault("options", {}).update(option_changes)

@@ -105,5 +105,12 @@ def limited_events(user_id: int, source: Iterator[str]) -> Iterator[str]:
         with generation_slot(user_id):
             yield from source
     except HTTPException as exc:
-        event = {"type": "error", "message": exc.detail}
+        retry_after = (exc.headers or {}).get("Retry-After")
+        event = {
+            "type": "error",
+            "message": exc.detail,
+            "retryable": retry_after is None,
+        }
+        if retry_after is not None:
+            event["retry_after_seconds"] = int(retry_after)
         yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"

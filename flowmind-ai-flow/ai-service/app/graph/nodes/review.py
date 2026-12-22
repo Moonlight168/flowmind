@@ -28,6 +28,7 @@ from app.design.validators import (
     ValidatorPipeline,
     VForm3Validator,
 )
+from app.design.validators.category_validator import resolve_category_code
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
@@ -55,11 +56,11 @@ def review_node(state: AppState) -> AppState:
 
     context = _build_context(state)
     state["available_forms"] = context.available_forms
+    _resolve_existing_category(design_output, context)
     pipeline = _build_pipeline(design_type, context.mode)
     result = pipeline.run(design_output, context)
 
-    # 依赖实体（表单/分类）不存在、但模型给了建议名 → 由前端在「应用变更」时创建，
-    # 本轮不再判失败（AI 服务对业务后端只读，不能自己建）
+    # 依赖实体由模型保存事务创建，校验只放行已经有明确草案的引用。
     _clear_pending_entity_errors(result, design_output, context)
 
     # 兜底：模型没给建议名时仍按追问处理，避免校验失败重试到死循环。
@@ -126,6 +127,22 @@ def review_node(state: AppState) -> AppState:
 
     state["design_output"] = design_output
     return state
+
+
+def _resolve_existing_category(output: dict, context: ValidatorContext) -> None:
+    if context.design_type != "flow_design" or context.mode != "basic":
+        return
+    code = resolve_category_code(
+        str(output.get("code") or ""), context.available_categories
+    )
+    if code is not None:
+        output["code"] = code
+        if any(
+            category.get("code") == code
+            and category.get("categoryName") == output.get("category_name")
+            for category in context.available_categories
+        ):
+            output.pop("category_name", None)
 
 
 def _build_context(state: AppState) -> ValidatorContext:
@@ -246,17 +263,12 @@ def _extract_gateway_id(error_message: str) -> str | None:
 
 #: "分类不可用"的校验规则（flow basic 选用分类）
 _CATEGORY_ASK_RULES = {"CAT_C003", "CAT_C005"}
-#: "开始表单不可用"的校验规则（flow design）
-_FORM_ASK_RULES = {"NODE_N005", "NODE_N010"}
 
 
 def _clear_pending_entity_errors(
     result: ValidationResult, design_output: dict, context: ValidatorContext
 ) -> None:
-    """模型给出了缺失实体的建议名时，把对应校验错误降级。
-
-    表单/分类的实际创建由前端在「应用变更」时经网关完成（AI 服务对后端只读）。
-    """
+    """只放行由本次设计草案覆盖的节点引用。"""
     if context.design_type != "flow_design":
         return
     pending_form_nodes = {
@@ -270,13 +282,27 @@ def _clear_pending_entity_errors(
         if node.get("type", "").upper() == "START_EVENT" and node.get("id")
     }
     has_pending_start_form = bool(start_ids & pending_form_nodes)
-    if context.mode == "design" and has_pending_start_form:
-        rules = _FORM_ASK_RULES
-    elif context.mode == "basic" and str(design_output.get("category_name") or "").strip():
-        rules = _CATEGORY_ASK_RULES
+    if context.mode == "design" and pending_form_nodes:
+        result.errors = [
+            error
+            for error in result.errors
+            if not (
+                (
+                    error.rule_id == "NODE_N005"
+                    and error.element_id in pending_form_nodes
+                )
+                or (error.rule_id == "NODE_N010" and has_pending_start_form)
+            )
+        ]
+    elif (
+        context.mode == "basic"
+        and str(design_output.get("category_name") or "").strip()
+    ):
+        result.errors = [
+            error for error in result.errors if error.rule_id not in _CATEGORY_ASK_RULES
+        ]
     else:
         return
-    result.errors = [e for e in result.errors if e.rule_id not in rules]
     result.is_valid = not result.errors
 
 

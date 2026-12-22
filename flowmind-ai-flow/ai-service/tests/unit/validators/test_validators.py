@@ -131,6 +131,42 @@ def test_user_task_explicit_form_reference_must_exist():
     assert any(e.rule_id == "NODE_N005" and e.element_id == "u" for e in result.errors)
 
 
+def test_approval_form_and_role_type_do_not_assign_an_approver() -> None:
+    nodes = [
+        {"id": "s", "name": "开始", "type": "START_EVENT", "form_key": "1"},
+        {
+            "id": "u",
+            "name": "主管审批",
+            "type": "USER_TASK",
+            "form_key": "1",
+            "data_type": "ROLES",
+        },
+    ]
+    result = NodeValidator().validate({"nodes": nodes}, _ctx())
+    assert [error.rule_id for error in result.errors] == ["NODE_N004"]
+
+    nodes[1]["candidate_users"] = ["42"]
+    assert NodeValidator().validate({"nodes": nodes}, _ctx()).is_valid
+
+
+def test_basic_flow_can_reuse_uppercase_category_code() -> None:
+    context = _ctx(
+        mode="basic",
+        categories_lookup_complete=True,
+        available_categories=[{"code": "GENERAL", "categoryName": "通用流程"}],
+    )
+    assert (
+        CategoryValidator()
+        .validate({"flow_name": "访客登记", "code": "GENERAL"}, context)
+        .is_valid
+    )
+    assert (
+        CategoryValidator()
+        .validate({"flow_name": "访客登记", "code": "general"}, context)
+        .is_valid
+    )
+
+
 # ---------- EdgeValidator ----------
 
 

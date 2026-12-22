@@ -1,7 +1,11 @@
 """Review behavior for dependencies created only after preview confirmation."""
 
 from app.design.validators import ValidationError, ValidationResult, ValidatorContext
-from app.graph.nodes.review import _clear_pending_entity_errors, _design_clarification
+from app.graph.nodes.review import (
+    _clear_pending_entity_errors,
+    _design_clarification,
+    _resolve_existing_category,
+)
 
 
 def _ctx(design_type: str = "flow_design", mode: str = "basic", **kw):
@@ -35,7 +39,12 @@ def _pending_start_form() -> dict:
 
 
 def test_complete_pending_start_form_clears_form_errors():
-    result = _result("NODE_N010", "NODE_N005")
+    result = ValidationResult.from_errors(
+        [
+            ValidationError("NODE_N010", "没有已有表单"),
+            ValidationError("NODE_N005", "开始节点缺表单", element_id="start"),
+        ]
+    )
 
     _clear_pending_entity_errors(result, _pending_start_form(), _ctx(mode="design"))
 
@@ -60,6 +69,22 @@ def test_pending_form_does_not_clear_unrelated_errors():
 
     assert [error.rule_id for error in result.errors] == ["EDGE_E001"]
     assert not result.is_valid
+
+
+def test_pending_start_form_does_not_hide_another_nodes_bad_reference() -> None:
+    invalid = ValidationError("NODE_N005", "主管节点引用无效", element_id="manager")
+    result = ValidationResult.from_errors([invalid])
+    _clear_pending_entity_errors(result, _pending_start_form(), _ctx(mode="design"))
+    assert result.errors == [invalid]
+
+
+def test_existing_uppercase_category_overrides_model_proposed_category() -> None:
+    output = {"code": "general", "category_name": "通用流程"}
+    context = _ctx(
+        available_categories=[{"code": "GENERAL", "categoryName": "通用流程"}]
+    )
+    _resolve_existing_category(output, context)
+    assert output == {"code": "GENERAL"}
 
 
 def test_form_draft_for_other_node_does_not_clear_start_form_errors():

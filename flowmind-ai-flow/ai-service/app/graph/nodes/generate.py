@@ -94,8 +94,11 @@ def generate_node(state: AppState) -> AppState:
     conversation_history = compress_history(conversation_history)
 
     result = _generate_design_result(
-        design_type, current_form_data, conversation_history, mode,
-        bool(state.get("allow_full_replace"))
+        design_type,
+        current_form_data,
+        conversation_history,
+        mode,
+        bool(state.get("allow_full_replace")),
     )
 
     logger.debug(f"[design] LLM 返回: {str(result)[:200]}")
@@ -174,7 +177,9 @@ def _complete_empty_flow_result(
     if current_form_data.get("nodes") or current_form_data.get("edges"):
         return result
     operations = result.get("operations") or []
-    if not operations or any(operation.get("op") != "add_node" for operation in operations):
+    if not operations or any(
+        operation.get("op") != "add_node" for operation in operations
+    ):
         return result
     if not any(operation.get("after_id") for operation in operations):
         return result
@@ -182,7 +187,10 @@ def _complete_empty_flow_result(
     nodes = [dict(operation.get("node") or {}) for operation in operations]
     if any(not node.get("id") for node in nodes):
         return result
-    if any(str(node.get("type") or "").upper() in {"START_EVENT", "END_EVENT"} for node in nodes):
+    if any(
+        str(node.get("type") or "").upper() in {"START_EVENT", "END_EVENT"}
+        for node in nodes
+    ):
         return result
 
     node_ids = {str(node["id"]) for node in nodes}
@@ -268,7 +276,16 @@ def _materialize_result(
                     + ", ".join(sorted(duplicate))
                 )
             bound_nodes.update(targets)
-        payload["new_forms"] = result["new_forms"]
+    if design_type == "flow_design" and mode == "design":
+        pending_forms = _retain_form_drafts(
+            current_form_data.get("new_forms") or [],
+            payload,
+            result.get("new_forms") or [],
+        )
+        if pending_forms:
+            payload["new_forms"] = pending_forms
+        else:
+            payload.pop("new_forms", None)
 
     # 新建表单时模型建议的表单名；已有名字的表单不覆盖
     llm_form_name = result.get("form_name")
@@ -282,6 +299,36 @@ def _materialize_result(
     # 需要新建开始表单时先写占位 key，让 review 生成的 bpmn_xml 带上 formKey；
     # 前端创建表单后按占位替换成真实 key（AI 服务对业务后端只读，不在这里建）
     return payload
+
+
+def _retain_form_drafts(
+    previous: list[dict], payload: dict, new: list[dict]
+) -> list[dict]:
+    """追问保留未改绑的候选表单，删除或重新绑定的节点不再引用旧草案。"""
+    operations = payload["operations"]
+    if any(operation.get("op") == "replace_graph" for operation in operations):
+        return new
+    nodes = {str(node.get("id")) for node in payload.get("nodes") or []}
+    overridden = {
+        str(node_id) for draft in new for node_id in draft.get("node_ids") or []
+    }
+    overridden.update(
+        str(operation.get("node_id"))
+        for operation in operations
+        if operation.get("op") == "update_node"
+        and "form_key" in (operation.get("changes") or {})
+    )
+    remaining = nodes - overridden
+    kept = []
+    for draft in previous:
+        targets = [
+            node_id
+            for node_id in draft.get("node_ids") or []
+            if str(node_id) in remaining
+        ]
+        if targets:
+            kept.append({**draft, "node_ids": targets})
+    return [*kept, *new]
 
 
 def _operation_retry_feedback(exc: ValueError) -> dict[str, str]:

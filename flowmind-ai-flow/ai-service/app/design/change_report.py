@@ -13,7 +13,7 @@ import json
 from collections import Counter
 from typing import Any
 
-from app.design.operations import find_widget
+from app.design.operations import find_widget, split_widget_changes
 
 #: 分组：(动作, 摘要模板, 归入本组的操作)
 _GROUPS: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
@@ -115,15 +115,28 @@ def build_change_report(
         group = [op for op in ops if str(op.get("op") or "") in op_names]
         if not group:
             continue
-        label = template.format(n=len(group))
         # 修改项的正文里已用顿号分隔属性，项与项之间改用分号
         separator = "；" if action == "update" else "、"
-        detail = separator.join(
-            _item_text(op, kind, old_widgets, old_nodes, available_forms or []) for op in group
-        )
+        if kind == "form" and action == "update":
+            final_widgets = result.get("widgetList")
+            items = [
+                _update_widget_item(op, old_widgets, final_widgets) for op in group
+            ]
+        else:
+            items = [
+                _item_text(op, kind, old_widgets, old_nodes, available_forms or [])
+                for op in group
+            ]
+        items = [item for item in items if item]
+        if not items:
+            continue
+        label = template.format(n=len(items))
         summary_parts.append(label)
-        details.append({"action": action, "label": label, "detail": detail})
-    return "、".join(summary_parts) or "更新设计", details
+        details.append(
+            {"action": action, "label": label, "detail": separator.join(items)}
+        )
+    fallback = "未修改字段" if kind == "form" and ops else "更新设计"
+    return "、".join(summary_parts) or fallback, details
 
 
 def _replace_report(
@@ -136,10 +149,7 @@ def _replace_report(
         unit, op_label = "个字段", "整体替换表单"
     else:
         old_count = len(baseline.get("nodes") or [])
-        names = [
-            _node_config_summary(node)
-            for node in result.get("nodes") or []
-        ]
+        names = [_node_config_summary(node) for node in result.get("nodes") or []]
         unit, op_label = "个节点", "整体替换流程图"
 
     new_count = len(names)
@@ -167,8 +177,6 @@ def _item_text(
             return _widget_label(operation.get("widget") or {})
         if op in {"remove_widget", "move_widget"}:
             return _widget_display(old_widgets, operation.get("widget_name"))
-        if op == "update_widget":
-            return _update_widget_item(operation, old_widgets)
         return ""
     if op == "add_node":
         node = operation.get("node") or {}
@@ -183,26 +191,35 @@ def _item_text(
 
 
 def _update_widget_item(
-    operation: dict[str, Any], old_widgets: list[dict[str, Any]]
+    operation: dict[str, Any],
+    old_widgets: list[dict[str, Any]],
+    final_widgets: list[dict[str, Any]] | None = None,
 ) -> str:
     widget_name = str(operation.get("widget_name") or "?")
     old_widget = find_widget(old_widgets, widget_name) or {}
     old_options = old_widget.get("options") or {}
-    changes = operation.get("changes") or {}
-    parts = []
-    for attr, value in (changes.get("options") or {}).items():
-        old_value = old_options.get(attr)
-        if old_value != value:
-            parts.append(
-                f"{_WIDGET_ATTRS.get(attr, attr)} {_format(old_value)} → {_format(value)}"
-            )
-    parts += [
-        f"{_WIDGET_ATTRS.get(attr, attr)} {_format(old_widget.get(attr))} → {_format(value)}"
-        for attr, value in changes.items()
-        if attr != "options" and old_widget.get(attr) != value
-    ]
+    attributes, options = split_widget_changes(operation.get("changes") or {})
+    if final_widgets is not None:
+        final_name = str(options.get("name", widget_name))
+        final_widget = find_widget(final_widgets, final_name)
+        if not final_widget:
+            return ""
+        attributes = {key: final_widget.get(key) for key in attributes}
+        final_options = final_widget.get("options") or {}
+        options = {key: final_options.get(key) for key in options}
+    parts = _widget_change_parts(old_options, options) + _widget_change_parts(
+        old_widget, attributes
+    )
     label = _widget_display(old_widgets, widget_name)
-    return f"{label} · {'、'.join(parts)}" if parts else f"{label} · 内容调整"
+    return f"{label} · {'、'.join(parts)}" if parts else ""
+
+
+def _widget_change_parts(before: dict, after: dict) -> list[str]:
+    return [
+        f"{_WIDGET_ATTRS.get(key, key)} {_format(before.get(key))} → {_format(value)}"
+        for key, value in after.items()
+        if before.get(key) != value
+    ]
 
 
 def _update_node_item(
@@ -246,31 +263,25 @@ def _assignment_change_parts(
 
     display_name = changes.get("text")
     if new_type == "ROLES":
-        old_value = (
-            old_node.get("text")
-            if old_type == "ROLES"
-            else None
-        )
+        old_value = old_node.get("text") if old_type == "ROLES" else None
         new_value = display_name or changes.get(
             "candidate_groups", old_node.get("candidate_groups")
         )
         if old_value != new_value:
-            parts.append(
-                f"候选角色 {_format(old_value)} → {_format(new_value)}"
-            )
+            parts.append(f"候选角色 {_format(old_value)} → {_format(new_value)}")
     elif new_type == "DEPTS":
         old_value = old_node.get("text") if old_type == "DEPTS" else None
         new_value = display_name or changes.get(
             "candidate_groups", old_node.get("candidate_groups")
         )
         if old_value != new_value:
-            parts.append(
-                f"候选部门 {_format(old_value)} → {_format(new_value)}"
-            )
+            parts.append(f"候选部门 {_format(old_value)} → {_format(new_value)}")
     elif new_type in {"USERS", "EXPRESSION"}:
         old_value = old_node.get("text") if old_type == new_type else None
-        new_value = display_name or changes.get("assignee") or changes.get(
-            "candidate_users", old_node.get("candidate_users")
+        new_value = (
+            display_name
+            or changes.get("assignee")
+            or changes.get("candidate_users", old_node.get("candidate_users"))
         )
         if old_value != new_value:
             parts.append(f"审批人 {_format(old_value)} → {_format(new_value)}")
@@ -329,7 +340,9 @@ def _find_node(nodes: list[dict[str, Any]], node_id: object) -> dict[str, Any] |
 
 def _widget_label(widget: dict[str, Any]) -> str:
     options = widget.get("options") or {}
-    return str(options.get("label") or options.get("name") or widget.get("type") or "新字段")
+    return str(
+        options.get("label") or options.get("name") or widget.get("type") or "新字段"
+    )
 
 
 def _widget_summary(widget: dict[str, Any]) -> str:

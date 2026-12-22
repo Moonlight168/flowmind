@@ -15,6 +15,8 @@
 
 可用操作：`add_widget`、`update_widget`、`remove_widget`、`move_widget`、`replace_form`。
 
+修改必填、标题、默认值等字段配置时，使用 `update_widget.changes.options`，例如把字段改为选填应传 `{"options":{"required":false}}`。只提供本轮需要修改的键。
+
 ## VForm3 约束
 
 - 新组件必须包含 `type`、`formItemFlag`、`options.name` 和 `options.label`。

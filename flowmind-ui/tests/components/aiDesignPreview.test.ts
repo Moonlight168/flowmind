@@ -116,6 +116,52 @@ describe('AI 设计窗口应用预览', () => {
     wrapper.unmount()
   })
 
+  it('追问使用上一版候选，失败后保留预览和用户输入', async () => {
+    const wrapper = await openPreview()
+    vi.mocked(designStream).mockImplementationOnce(async (_type, _data, onEvent) => {
+      onEvent({ type: 'error', message: '今日 AI 生成额度已用完' })
+    })
+    const input = wrapper.find<HTMLInputElement>('.dialog-footer input')
+    await input.setValue('只改候选里的审批节点')
+    await wrapper.find('.send-button').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(designStream).mock.calls[1][1].current_form_data).toMatchObject({
+      nodes: [{ id: 'approve' }],
+      new_forms: [{ node_ids: ['approve'] }]
+    })
+    expect(wrapper.find('.change-preview').exists()).toBe(true)
+    expect(wrapper.emitted('discard')).toBeUndefined()
+    expect(input.element.value).toBe('只改候选里的审批节点')
+    wrapper.unmount()
+  })
+
+  it('停止生成取消请求，并忽略迟到的候选', async () => {
+    const wrapper = await openPreview()
+    let finish!: () => void
+    vi.mocked(designStream).mockImplementationOnce((_type, _data, onEvent) =>
+      new Promise(resolve => {
+        finish = () => {
+          onEvent({ type: 'done', status: 'ready', form_data: { nodes: [{ id: 'late' }] } })
+          resolve(undefined)
+        }
+      })
+    )
+    const input = wrapper.find<HTMLInputElement>('.dialog-footer input')
+    await input.setValue('继续调整审批节点')
+    await wrapper.find('.send-button').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '停止生成')!.trigger('click')
+    finish()
+    await flushPromises()
+
+    expect(vi.mocked(designStream).mock.calls[1][3]?.aborted).toBe(true)
+    expect(wrapper.emitted('preview')).toHaveLength(1)
+    expect(wrapper.find('.change-preview').exists()).toBe(true)
+    expect(input.element.value).toBe('继续调整审批节点')
+    wrapper.unmount()
+  })
+
   it.each(['close', 'discard', 'unmount'])('%s 放弃预览时不提交表单、画布或会话变更', async action => {
     const wrapper = await openPreview()
     if (action === 'close') await wrapper.setProps({ modelValue: false })

@@ -126,7 +126,10 @@ def _with_pending_form_bindings(
             matched = False
             for operation in report_operations:
                 op = operation.get("op")
-                if op == "add_node" and str((operation.get("node") or {}).get("id")) == node_id:
+                if (
+                    op == "add_node"
+                    and str((operation.get("node") or {}).get("id")) == node_id
+                ):
                     operation.setdefault("node", {})["form_key"] = preview_key
                     matched = True
                     break
@@ -172,7 +175,8 @@ def _error(
         "intent": "error",
         "form_data": None,
         "message": message or design_output.get("message") or "系统错误，请重试",
-        "error_type": error_type or design_output.get("error_type", ErrorCode.UNKNOWN.value),
+        "error_type": error_type
+        or design_output.get("error_type", ErrorCode.UNKNOWN.value),
         "retryable": design_output.get("retryable", True),
         "validation": design_output.get("review", {}),
         "operation_count": design_output.get("operation_count", 0),
@@ -207,6 +211,7 @@ def _format_validated_artifact(state: AppState, result: dict) -> dict:
         }
 
     nodes, edges = result.get("nodes", []), result.get("edges", [])
+    current.pop("new_forms", None)
     category = build_category(result, current)
     bpmn_xml = result.get("bpmn_xml")
     if not bpmn_xml:
@@ -233,7 +238,9 @@ _SUMMARY_ENTITIES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
 
 def _success_message(design_type: str, mode: str, form_data: dict, summary: str) -> str:
     if design_type == "category_design":
-        return f"已生成分类【{_display_name(form_data.get('category_name'))}】的变更预览"
+        return (
+            f"已生成分类【{_display_name(form_data.get('category_name'))}】的变更预览"
+        )
     if design_type == "flow_design" and mode == "basic":
         return "已生成流程变更预览"
     entity, name_keys = _SUMMARY_ENTITIES.get(
