@@ -56,6 +56,8 @@ def review_node(state: AppState) -> AppState:
 
     context = _build_context(state)
     state["available_forms"] = context.available_forms
+    if state.get("leave_demo_assignee"):
+        _bind_leave_demo_form(design_output, context.available_forms)
     _resolve_existing_category(design_output, context)
     pipeline = _build_pipeline(design_type, context.mode)
     result = pipeline.run(design_output, context)
@@ -127,6 +129,38 @@ def review_node(state: AppState) -> AppState:
 
     state["design_output"] = design_output
     return state
+
+
+def _bind_leave_demo_form(output: dict, forms: list[dict]) -> None:
+    """Reuse the seeded leave application form when the model omits the binding."""
+    form_id = next(
+        (
+            form["formId"]
+            for form in forms
+            if form.get("formName") == "【演示】请假申请表单" and form.get("formId")
+        ),
+        None,
+    )
+    if form_id is None:
+        return
+    pending_nodes = {
+        str(node_id)
+        for draft in output.get("new_forms") or []
+        for node_id in draft.get("node_ids") or []
+    }
+    for node in output.get("nodes") or []:
+        if (
+            node.get("type", "").upper() != "START_EVENT"
+            or node.get("form_key")
+            or str(node["id"]) in pending_nodes
+        ):
+            continue
+        changes = {"form_key": f"key_{form_id}"}
+        node.update(changes)
+        output["operations"].append(
+            {"op": "update_node", "node_id": node["id"], "changes": changes}
+        )
+    output["operation_count"] = len(output["operations"])
 
 
 def _resolve_existing_category(output: dict, context: ValidatorContext) -> None:

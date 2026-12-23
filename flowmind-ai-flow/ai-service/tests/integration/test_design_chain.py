@@ -119,19 +119,25 @@ _FLOW_GRAPH = {
 _FLOW_RESULT = {"operations": [{"op": "replace_graph", **_FLOW_GRAPH}]}
 
 
-def test_leave_demo_repeatedly_uses_authenticated_assignee(
+def test_leave_demo_repeatedly_fills_missing_bindings(
     chain, monkeypatch: pytest.MonkeyPatch, client, auth_headers: dict[str, str]
 ) -> None:
     variants = ({}, {"assignee": " "}, {"candidate_groups": ["unavailable"]})
     results = []
     for assignment in variants:
         result = deepcopy(_FLOW_RESULT)
+        result["operations"][0]["nodes"][0].pop("form_key")
         task = result["operations"][0]["nodes"][1]
         task.pop("candidate_groups")
         task.update({"name": "主管审批", **assignment})
         results.append(result)
     _mock_llm(monkeypatch, results)
     monkeypatch.setattr(design_api, "limited_events", lambda _user, events: events)
+    monkeypatch.setattr(
+        _FakeBackendService,
+        "search_forms",
+        lambda self, *_: [{"formId": 42, "formName": "【演示】请假申请表单"}],
+    )
 
     for index in range(len(variants)):
         response = client.post(
@@ -158,6 +164,9 @@ def test_leave_demo_repeatedly_uses_authenticated_assignee(
         assert (task["assignee"], task["candidate_groups"]) == (auth_headers["user_id"], [])
         xml = etree.fromstring(data["bpmn_xml"].encode())
         task_element = xml.find(".//{*}userTask")
+        start_element = xml.find(".//{*}startEvent")
+        assert start_element is not None
+        assert start_element.get("{http://flowable.org/bpmn}formKey") == "key_42"
         assert task_element is not None
         assert task_element.get("{http://flowable.org/bpmn}assignee") == auth_headers["user_id"]
         assert len(xml.findall(".//{*}sequenceFlow")) == 2
