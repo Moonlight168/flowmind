@@ -11,6 +11,28 @@ from app.core.auth_context import get_auth_token, set_auth_token
 
 
 @pytest.mark.asyncio
+async def test_idle_stream_sends_heartbeat_before_next_event() -> None:
+    ready = Event()
+
+    def source():
+        yield "progress"
+        if ready.wait(2):
+            yield "done"
+
+    stream = to_async_stream(source(), heartbeat_interval=0.01)
+    try:
+        assert await anext(stream) == "progress"
+        assert await anext(stream) == ": keep-alive\n\n"
+        ready.set()
+        async with asyncio.timeout(2):
+            remaining = [event async for event in stream]
+        assert remaining[-1] == "done"
+    finally:
+        ready.set()
+        await stream.aclose()
+
+
+@pytest.mark.asyncio
 async def test_unexpected_worker_error_reaches_consumer() -> None:
     def source():
         yield "progress"

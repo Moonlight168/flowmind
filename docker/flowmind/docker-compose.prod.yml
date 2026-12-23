@@ -369,10 +369,8 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
       - REDIS_PORT=6379
       # 服务配置
-      # 注意：SERVICE_PORT 只是历史遗留，服务本身不读它（AppSettings 用 APP_PORT）。
-      # 实际端口由下面 command/Dockerfile 的 uvicorn --port 决定，Nacos 注册端口取
-      # settings.app.port，也就是 APP_PORT。
-      - SERVICE_PORT=8000
+      # 与 Dockerfile 中 Uvicorn 的监听端口及健康探测地址保持一致。
+      - APP_PORT=8000
       # 后端业务 API 经网关访问（覆盖 .env 默认的 localhost:9001）
       - BACKEND_BASE_URL=http://flowmind-gateway:9001
       # Nacos 配置（覆盖 .env 中的 localhost）
@@ -380,6 +378,7 @@ services:
       - NACOS_USERNAME=${NACOS_USERNAME:-nacos}
       - NACOS_PASSWORD=${NACOS_PASSWORD:?NACOS_PASSWORD is required}
       - NACOS_REGISTER_IP=flowmind-ai-service
+      - NACOS_REGISTER_PORT=8000
       - AI_QUOTA_CONCURRENT=${AI_QUOTA_CONCURRENT:-2}
       - AI_QUOTA_DAILY=${AI_QUOTA_DAILY:-100}
       # Langfuse 链路监控（覆盖 .env 中的 localhost:13001）

@@ -30,6 +30,7 @@ from app.infra.logger import generate_trace_id, logger, set_trace_id
 
 router = APIRouter(prefix="/design", tags=["设计"])
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+DESIGN_HEARTBEAT_INTERVAL_SECONDS = 15
 
 
 def _safe_stream_error(
@@ -110,6 +111,7 @@ def _run_design_stream(
         to_async_stream(
             limited_events(current_user.user_id, event_stream()),
             on_error=lambda exc: stream_error_event(exc, trace_id),
+            heartbeat_interval=DESIGN_HEARTBEAT_INTERVAL_SECONDS,
         )
     )
 

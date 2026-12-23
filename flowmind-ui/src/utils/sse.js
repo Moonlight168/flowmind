@@ -94,7 +94,11 @@ export async function postSse(path, data, onEvent, options = {}) {
 
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      const { done, value } = await reader.read().catch(error => {
+        if (error?.name === 'AbortError') throw error
+        console.error('SSE 响应读取失败:', error)
+        throw new Error('流式响应意外中断，请稍后重试')
+      })
       buffer += decoder.decode(value || new Uint8Array(), { stream: !done })
       buffer = buffer.replace(/\r\n/g, '\n')
 

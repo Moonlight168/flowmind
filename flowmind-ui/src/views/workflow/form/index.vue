@@ -218,13 +218,16 @@ const data = reactive({
 
 const { queryParams, form, rules } = toRefs(data);
 
-/** 查询岗位列表 */
+/** 查询表单列表 */
 const getList = async () => {
   loading.value = true;
-  const res = await listForm(queryParams.value);
-  formList.value = res.rows;
-  total.value = res.total;
-  loading.value = false;
+  try {
+    const res = await listForm(queryParams.value);
+    formList.value = res.rows;
+    total.value = res.total;
+  } finally {
+    loading.value = false;
+  }
 }
 /** 取消按钮 */
 const cancel = () => {
