@@ -171,6 +171,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import useUserStore from '@/store/modules/user'
 import { designStream, clearDesignState, rollbackDesignState } from '@/api/workflow/design'
+import { FLOW_DEMO_PROMPT } from '@/utils/designDemo'
 import { ChatDotRound, Delete, Back, Right, Promotion } from '@element-plus/icons-vue'
 import AiFloatingWindow from '@/components/AiFloatingWindow/index.vue'
 import MessageItem from '../assistant/MessageItem.vue'
@@ -201,6 +202,7 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  leaveDemo: Boolean,
   // 宿主提供：返回画布/设计器当前最新数据，用于每轮发送前刷新基线
   getCurrentBaseline: {
     type: Function,
@@ -695,7 +697,8 @@ async function handleSend(keyEvent) {
       current_form_data: getDesignBaseline(previousPreview),
       mode: props.mode,
       thread_id: flowKey.value,
-      history_count: forkBackendCount
+      history_count: forkBackendCount,
+      ...(props.leaveDemo && userInput === FLOW_DEMO_PROMPT ? { leave_demo: true } : {})
     }, event => {
       if (requestController.value === controller) handleDesignEvent(event, previousPreview, userInput)
     }, controller.signal)

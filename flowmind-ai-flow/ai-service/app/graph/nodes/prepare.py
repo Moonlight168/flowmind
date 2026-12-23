@@ -22,5 +22,13 @@ def prepare_design_node(state: AppState) -> AppState:
     baseline = state.get("current_form_data") or {}
     if design_type == "flow_design":
         baseline = enrich_flow_baseline(baseline)
+    if (
+        design_type != "flow_design"
+        or mode != "design"
+        or baseline.get("modelId")
+        or baseline.get("nodes")
+        or baseline.get("edges")
+    ):
+        state["leave_demo_assignee"] = None
     state["current_form_data"] = normalize_design_baseline(design_type, baseline)
     return state

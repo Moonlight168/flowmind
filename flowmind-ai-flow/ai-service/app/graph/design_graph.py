@@ -248,6 +248,7 @@ def _prepare_design_call(
         "mode": mode,
         "history_count": history_count,
         "allow_full_replace": allow_full_replace,
+        "leave_demo_assignee": kwargs.get("leave_demo_assignee"),
         "intent": "clarification",
         "review_retry_count": 0,
         "review_error_history": [],

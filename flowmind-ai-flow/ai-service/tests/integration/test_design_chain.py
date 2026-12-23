@@ -11,13 +11,17 @@ mock 点：
 """
 
 import importlib
+import json
+from copy import deepcopy
 from threading import Event
 from typing import Any
 
 import httpx
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
+from lxml import etree
 
+from app.api import design as design_api
 from app.design.intent import Intent
 
 # 用 importlib 获取真实模块（避免模块名与变量名冲突导致拿到编译图对象）
@@ -113,6 +117,50 @@ _FLOW_GRAPH = {
     ],
 }
 _FLOW_RESULT = {"operations": [{"op": "replace_graph", **_FLOW_GRAPH}]}
+
+
+def test_leave_demo_repeatedly_uses_authenticated_assignee(
+    chain, monkeypatch: pytest.MonkeyPatch, client, auth_headers: dict[str, str]
+) -> None:
+    variants = ({}, {"assignee": " "}, {"candidate_groups": ["unavailable"]})
+    results = []
+    for assignment in variants:
+        result = deepcopy(_FLOW_RESULT)
+        task = result["operations"][0]["nodes"][1]
+        task.pop("candidate_groups")
+        task.update({"name": "主管审批", **assignment})
+        results.append(result)
+    _mock_llm(monkeypatch, results)
+    monkeypatch.setattr(design_api, "limited_events", lambda _user, events: events)
+
+    for index in range(len(variants)):
+        response = client.post(
+            "/design/flow",
+            json={
+                "user_input": "创建员工请假审批演示流程",
+                "thread_id": f"demo_{index}",
+                "leave_demo": True,
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 200
+        events = [
+            json.loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        phases = [event["phase"] for event in events if event["type"] == "progress"]
+        assert phases == ["prepare", "design", "review", "format"]
+        done = events[-1]
+        assert (done["type"], done["status"]) == ("done", "ready")
+        data = done["form_data"]
+        task = next(node for node in data["nodes"] if node["type"] == "USER_TASK")
+        assert (task["assignee"], task["candidate_groups"]) == (auth_headers["user_id"], [])
+        xml = etree.fromstring(data["bpmn_xml"].encode())
+        task_element = xml.find(".//{*}userTask")
+        assert task_element is not None
+        assert task_element.get("{http://flowable.org/bpmn}assignee") == auth_headers["user_id"]
+        assert len(xml.findall(".//{*}sequenceFlow")) == 2
 
 
 def test_stream_design_workflow(chain, monkeypatch):

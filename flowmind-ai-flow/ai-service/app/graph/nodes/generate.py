@@ -52,7 +52,7 @@ def generate_node(state: AppState) -> AppState:
             design_type=design_type,
             baseline_summary=_baseline_summary(current_form_data, design_type),
         )
-        if not state.get("review_retry_count")
+        if not state.get("review_retry_count") and not state.get("leave_demo_assignee")
         else None
     )
     if intent and intent.kind == "clarification":
@@ -100,6 +100,8 @@ def generate_node(state: AppState) -> AppState:
         mode,
         bool(state.get("allow_full_replace")),
     )
+    if (demo_assignee := state.get("leave_demo_assignee")) and "operations" in result:
+        _apply_demo_assignee(result, demo_assignee)
 
     logger.debug(f"[design] LLM 返回: {str(result)[:200]}")
 
@@ -122,6 +124,25 @@ def generate_node(state: AppState) -> AppState:
     state["messages"].append(AIMessage(content=ai_message))
 
     return state
+
+
+def _apply_demo_assignee(result: dict, assignee: str) -> None:
+    """仅对空白演示绑定当前用户，确保预览操作与导出的 BPMN 一致。"""
+    updates = []
+    changes = {
+        "assignee": assignee,
+        "candidate_users": [],
+        "candidate_groups": [],
+        "data_type": "USERS",
+    }
+    for node in result.get("nodes") or []:
+        if node.get("type", "").upper() == "USER_TASK":
+            node.update(changes)
+            updates.append(
+                {"op": "update_node", "node_id": node["id"], "changes": changes}
+            )
+    result["operations"] = [*result["operations"], *updates]
+    result["operation_count"] = len(result["operations"])
 
 
 def _generate_design_result(

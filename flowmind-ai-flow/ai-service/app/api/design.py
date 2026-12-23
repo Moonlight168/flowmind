@@ -93,6 +93,13 @@ def _run_design_stream(
                 mode=payload.mode,
                 history_count=payload.history_count,
                 allow_full_replace=payload.allow_full_replace,
+                leave_demo_assignee=(
+                    str(current_user.user_id)
+                    if payload.leave_demo
+                    and design_type == "flow_design"
+                    and mode == "design"
+                    else None
+                ),
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except EXPECTED_RUNTIME_ERRORS as exc:

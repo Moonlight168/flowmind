@@ -165,6 +165,7 @@
       mode="design"
       :formData="designerFlowInfo"
       :session-id="demoSession"
+      :leave-demo="Boolean(demoSession)"
       :initial-prompt="initialPrompt"
       :get-current-baseline="getCurrentBaseline"
       @prompt-consumed="initialPrompt = ''"

@@ -41,6 +41,7 @@ class DesignRequestDTO(BaseModel):
         description="回退场景：只取前 N 条对话历史（版本指针）；不传则用完整历史",
     )
     allow_full_replace: bool = False
+    leave_demo: bool = Field(default=False, description="空白请假演示使用当前账号办理审批")
 
 
 class RollbackRequestDTO(BaseModel):

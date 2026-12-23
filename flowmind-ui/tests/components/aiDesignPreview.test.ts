@@ -5,7 +5,7 @@ import { designStream, rollbackDesignState } from '@/api/workflow/design'
 import { addForm } from '@/api/workflow/form'
 import { activeAiWindow } from '@/utils/aiWindow'
 import useUserStore from '@/store/modules/user'
-import { FORM_DEMO_PROMPT } from '@/utils/designDemo'
+import { FLOW_DEMO_PROMPT, FORM_DEMO_PROMPT } from '@/utils/designDemo'
 
 vi.mock('@/store/modules/user', async () => {
   const { reactive } = await import('vue')
@@ -54,6 +54,30 @@ async function openPreview() {
 }
 
 describe('AI 设计窗口应用预览', () => {
+  it('连续三次空白请假演示携带默认分配请求并能应用 BPMN', async () => {
+    const bpmnXml = '<definitions><process><userTask assignee="42"/></process></definitions>'
+    vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
+      onEvent({ type: 'done', status: 'ready', form_data: { bpmn_xml: bpmnXml } })
+    })
+    for (const sessionId of ['demo_one', 'demo_two', 'demo_three']) {
+      const wrapper = mount(DesignWindow, {
+        props: { modelValue: false, designType: 'flow', leaveDemo: true, sessionId },
+        global: { stubs: { AiFloatingWindow: { template: '<div><slot /></div>' } } }
+      })
+      await wrapper.setProps({ modelValue: true, initialPrompt: FLOW_DEMO_PROMPT })
+      await flushPromises()
+      expect(designStream).toHaveBeenLastCalledWith('flow', expect.objectContaining({
+        user_input: FLOW_DEMO_PROMPT, thread_id: sessionId, leave_demo: true
+      }), expect.any(Function), expect.any(AbortSignal))
+      await wrapper.findAll('.change-preview__actions button')[1].trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('fill')).toEqual([[expect.objectContaining({ bpmn_xml: bpmnXml })]])
+      wrapper.unmount()
+    }
+    expect(designStream).toHaveBeenCalledTimes(3)
+    expect(addForm).not.toHaveBeenCalled()
+  })
+
   it('打开快速体验时只发送一次示例，生成预览时不保存表单', async () => {
     const formData = { widgetList: [{ type: 'input' }, { type: 'textarea' }], formConfig: {} }
     vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
