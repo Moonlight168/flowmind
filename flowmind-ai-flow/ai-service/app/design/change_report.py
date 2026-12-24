@@ -111,6 +111,20 @@ def build_change_report(
 
     summary_parts: list[str] = []
     details: list[dict[str, str]] = []
+    if kind == "form":
+        old_name = str(
+            baseline.get("form_name") or baseline.get("formName") or ""
+        ).strip()
+        new_name = str(result.get("form_name") or result.get("formName") or "").strip()
+        if new_name and old_name and new_name != old_name:
+            summary_parts.append(f"修改表单名称为「{new_name}」")
+            details.append(
+                {
+                    "action": "update",
+                    "label": "修改表单名称",
+                    "detail": f"{old_name or '未命名表单'} → {new_name}",
+                }
+            )
     for action, template, op_names in _GROUPS[kind]:
         group = [op for op in ops if str(op.get("op") or "") in op_names]
         if not group:

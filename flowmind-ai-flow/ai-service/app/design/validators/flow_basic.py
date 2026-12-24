@@ -52,6 +52,19 @@ class FlowBasicValidator:
                 )
             )
 
+        category_name = str(output.get("category_name") or "").strip()
+        if (
+            creates_category
+            and category_name
+            and category_name not in (context.user_input or "")
+        ):
+            errors.append(
+                ValidationError(
+                    "FLOW_B006",
+                    f"未找到匹配的流程分类，且用户没有要求在需求中新建分类「{category_name}」",
+                )
+            )
+
         description = output.get("description", "") or ""
         if len(description) > 200:
             errors.append(

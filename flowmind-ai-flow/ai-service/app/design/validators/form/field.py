@@ -44,9 +44,38 @@ _FIELD_ACTION_RE = re.compile(
     r"[」”\"']?\s*(?:字段|一栏|项|栏)"
 )
 _UNSUPPORTED_CSS_RE = re.compile(r"自定义\s*css|customclass|css\s*样式", re.IGNORECASE)
-_UNSUPPORTED_EVENT_RE = re.compile(
-    r"事件属性|onchange|onformcreated|onformmounted|onformdatachange|javascript",
+_FORM_EVENT_SCRIPT_RE = re.compile(
+    r"(?:表单(?:创建|加载|挂载|数据变化|提交)(?:后|时|之后)|表单事件).{0,20}"
+    r"(?:脚本|代码|回调|执行|运行)|"
+    r"(?:执行|运行|添加|设置).{0,12}(?:表单)?(?:创建后|加载后|数据变化|提交后)"
+    r".{0,8}(?:脚本|代码)",
     re.IGNORECASE,
+)
+_FORM_EVENT_ONLY_BLOCK_RE = re.compile(
+    r"字段|组件|选项|必填|选填|移到|移动|标题|占位|默认值|校验|布局|宽度|"
+    r"表单名|表单名称|改名|重命名|新增|添加|增加|删除|删掉|移除|去掉"
+)
+_UNSUPPORTED_EVENT_RE = re.compile(
+    r"事件属性|onchange|onformcreated|onformmounted|onformdatachange|javascript|"
+    r"表单(?:创建|加载|挂载|数据变化|提交)(?:后|时|之后).{0,20}"
+    r"(?:脚本|代码|回调|执行|运行)|表单事件(?:脚本|代码)",
+    re.IGNORECASE,
+)
+_FORM_RENAME_PATTERNS = (
+    re.compile(
+        r"(?:把|将)\s*(?:这张|当前|该|这个)?\s*表单\s*(?:的)?(?:名称|名字)?\s*"
+        r"(?:改成|改为|改名为|改叫|设为)\s*[「“\"']?"
+        r"([^」”\"'\s，,。；;！!？?]{1,30})"
+    ),
+    re.compile(
+        r"(?:把|将)?\s*(?:这张|当前|该|这个)?\s*表单\s*(?:改名|重命名|改叫)\s*"
+        r"(?:为|成|叫)?\s*[「“\"']?([^」”\"'\s，,。；;！!？?]{1,30})"
+    ),
+    re.compile(
+        r"(?:当前)?(?:表单名称|表单名|表单名字|表单的名字)\s*"
+        r"(?:改成|改为|改名为|设为|设置为|改叫|叫做|叫|为|是|[:：])\s*"
+        r"[「“\"']?([^」”\"'\s，,。；;！!？?]{1,30})"
+    ),
 )
 #: 标签里带这些词说明是上传类字段，不能用普通文本输入框顶替
 _UPLOAD_LABEL_RE = re.compile(r"附件|上传|扫描件|证明材料|证明文件|照片|图片|证件照")
@@ -308,6 +337,56 @@ def _check_user_field_requests(
         errors.append(ValidationError("FORM_FF014", missing))
 
 
+def unsupported_form_script_message(user_input: str) -> str | None:
+    """纯表单事件脚本请求无法由 AI 写入，生成前引导到手动设置。"""
+    text = (user_input or "").strip()
+    if not text or not _FORM_EVENT_SCRIPT_RE.search(text):
+        return None
+    if _FORM_EVENT_ONLY_BLOCK_RE.search(text):
+        return None
+    where = form_config_manual_location("onFormCreated")
+    return (
+        "当前不支持由 AI 生成表单事件脚本。"
+        f"请到「{where}」中手动添加创建后执行脚本（onFormCreated）；"
+        "本次不会修改表单字段或配置。"
+    )
+
+
+def _match_form_rename(text: str) -> re.Match[str] | None:
+    for pattern in _FORM_RENAME_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            return match
+    return None
+
+
+def explicit_form_rename(user_input: str) -> str | None:
+    """提取用户明确给出的表单新名称。"""
+    match = _match_form_rename((user_input or "").strip())
+    if match is None:
+        return None
+    name = match.group(1).strip().strip("「」“”\"'")
+    name = re.sub(r"(?:一下|吧|谢谢)$", "", name).strip()
+    if not name or name in {"什么", "一下"}:
+        return None
+    return name
+
+
+def is_form_rename_only(user_input: str) -> bool:
+    """用户这一句是否只在给表单改名（没有夹带字段/配置调整）。"""
+    text = (user_input or "").strip()
+    match = _match_form_rename(text)
+    if match is None:
+        return False
+    remainder = f"{text[: match.start()]}{text[match.end() :]}".strip()
+    remainder = re.sub(
+        r"^(?:请|帮我|帮忙|麻烦|给我|把|将|修改|改一下|改下)+", "", remainder
+    ).strip()
+    remainder = re.sub(r"(?:一下|吧|谢谢|了)+$", "", remainder).strip()
+    remainder = re.sub(r"[\s，,。.!！?？、:：;；]+", "", remainder)
+    return not remainder
+
+
 def _requested_manual_hints(
     output: dict, context: ValidatorContext
 ) -> list[dict[str, str]]:
@@ -331,14 +410,24 @@ def _requested_manual_hints(
             }
         )
     if _UNSUPPORTED_EVENT_RE.search(text):
-        prop = "onChange" if "onchange" in text.lower() else "事件属性"
-        hints.append(
-            {
-                "field": target_label or "组件",
-                "prop": prop,
-                "where": manual_location(target_type or "input", "onChange"),
-            }
-        )
+        is_form_script = bool(_FORM_EVENT_SCRIPT_RE.search(text))
+        if is_form_script and "onchange" not in text.lower():
+            hints.append(
+                {
+                    "field": "表单设置",
+                    "prop": "onFormCreated",
+                    "where": form_config_manual_location("onFormCreated"),
+                }
+            )
+        else:
+            prop = "onChange" if "onchange" in text.lower() else "事件属性"
+            hints.append(
+                {
+                    "field": target_label or "组件",
+                    "prop": prop,
+                    "where": manual_location(target_type or "input", "onChange"),
+                }
+            )
     return hints
 
 

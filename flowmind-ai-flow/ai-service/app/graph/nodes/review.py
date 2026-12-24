@@ -299,7 +299,9 @@ def _extract_gateway_id(error_message: str) -> str | None:
 
 
 #: "分类不可用"的校验规则（flow basic 选用分类）
-_CATEGORY_ASK_RULES = {"FLOW_B001", "FLOW_B004"}
+_CATEGORY_ASK_RULES = {"FLOW_B001", "FLOW_B004", "FLOW_B006"}
+#: 模型已给出明确新分类名时，由生成结果承载，不再追问“选哪个分类”
+_CATEGORY_CREATE_RULES = {"FLOW_B001", "FLOW_B004"}
 
 
 def _clear_pending_entity_errors(
@@ -336,7 +338,9 @@ def _clear_pending_entity_errors(
         and str(design_output.get("category_name") or "").strip()
     ):
         result.errors = [
-            error for error in result.errors if error.rule_id not in _CATEGORY_ASK_RULES
+            error
+            for error in result.errors
+            if error.rule_id not in _CATEGORY_CREATE_RULES
         ]
     else:
         return
@@ -353,9 +357,18 @@ def _design_clarification(
     rule_ids = {e.rule_id for e in errors}
 
     # 表单：模糊新增字段 / 目标字段不存在，直接把校验器的用户向追问透出
-    for rule_id in ("FORM_FF013", "FORM_FF014", "NODE_N012"):
+    for rule_id in ("FORM_FF013", "FORM_FF014", "NODE_N012", "NODE_N013", "NODE_N014"):
         if rule_id in rule_ids:
             return next(error.message for error in errors if error.rule_id == rule_id)
+
+    invalid_assignee = next(
+        (error for error in errors if error.rule_id == "NODE_N015"), None
+    )
+    if invalid_assignee is not None:
+        return (
+            f"{invalid_assignee.message}。请直接告诉我审批人的数字用户 ID，"
+            "或改为流程发起人 / 审批角色。"
+        )
 
     # 分类：编码格式不合法或与已有分类冲突时直接追问，不让模型自行加后缀
     if context.design_type == "category_design":
@@ -381,11 +394,7 @@ def _design_clarification(
     if missing_start_form is not None:
         available = context.available_forms
         if available:
-            names = "\n".join(
-                f"- {form.get('formName') or form.get('formKey')}"
-                for form in available[:10]
-                if form.get("formName") or form.get("formKey")
-            )
+            names = "\n".join(_available_form_lines(available))
             return (
                 "开始节点还没有绑定表单。\n\n"
                 f"现有表单：\n{names}\n\n"
@@ -411,10 +420,29 @@ def _design_clarification(
             return (
                 "没有找到匹配的流程分类。\n\n"
                 f"现有分类：\n{names}\n\n"
-                "请确认要归到哪个分类，或先在「流程分类」中创建。"
+                "请确认要归到哪个分类；如果要新建分类，请明确说明分类名称和编码。"
             )
 
     return None
+
+
+def _available_form_lines(forms: list[dict]) -> list[str]:
+    name_counts: dict[str, int] = {}
+    for form in forms:
+        name = str(form.get("formName") or form.get("formKey") or "").strip()
+        if name:
+            name_counts[name] = name_counts.get(name, 0) + 1
+    lines: list[str] = []
+    for form in forms[:10]:
+        name = str(form.get("formName") or form.get("formKey") or "").strip()
+        if not name:
+            continue
+        form_id = form.get("formId")
+        label = (
+            f"{name}（ID: {form_id}）" if name_counts[name] > 1 and form_id else name
+        )
+        lines.append(f"- {label}")
+    return lines
 
 
 def _ask_for_approver(

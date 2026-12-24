@@ -183,6 +183,7 @@ def test_approval_form_and_role_type_do_not_assign_an_approver() -> None:
             "form_key": "1",
             "data_type": "ROLES",
         },
+        {"id": "e", "name": "结束", "type": "END_EVENT"},
     ]
     result = FlowGraphValidator().validate({"nodes": nodes}, _ctx())
     assert [error.rule_id for error in result.errors] == ["NODE_N004"]

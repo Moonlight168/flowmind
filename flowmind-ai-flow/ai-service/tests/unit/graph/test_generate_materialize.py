@@ -110,17 +110,18 @@ def test_form_name_from_model_is_kept_when_baseline_has_none():
     assert payload["form_name"] == "请假申请单"
 
 
-def test_model_form_name_does_not_override_existing_name():
+def test_model_form_name_overrides_existing_name_when_renaming():
     result = {
         "operations": [{"op": "replace_form", "widgetList": [], "formConfig": {}}],
         "form_name": "模型建议名称",
     }
 
     payload = _materialize_result(
-        result, "form_design", {"form_name": "已有表单"}, "design"
+        result, "form_design", {"form_name": "已有表单", "formName": "已有表单"}, "design"
     )
 
-    assert payload["form_name"] == "已有表单"
+    assert payload["form_name"] == "模型建议名称"
+    assert payload["formName"] == "模型建议名称"
 
 
 def test_full_replace_applies_to_existing_form():

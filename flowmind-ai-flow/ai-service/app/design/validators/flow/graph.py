@@ -29,6 +29,13 @@ _UNSUPPORTED_AUTOMATION_RE = re.compile(
     r"(?:脚本节点|脚本任务|执行脚本|运行脚本)|"
     r"自动发送.{0,6}(?:通知|消息)"
 )
+_UNSUPPORTED_AUTO_ACTION_RE = re.compile(
+    r"自动(?:通过|审批|同意|驳回|转办|催办|提醒|抄送)|"
+    r"(?:超时|到期|逾期|过期).{0,8}自动"
+)
+_BOUNDARY_REMOVE_RE = re.compile(
+    r"(?:删除|删掉|去掉|移除|去除).{0,8}(?:开始节点|结束节点|开始事件|结束事件)"
+)
 _UNSUPPORTED_AUTOMATION_NAME_RE = re.compile(r"邮件|短信|脚本|发送通知|自动通知|发通知")
 _FLOW_METADATA_TARGET_RE = re.compile(
     r"流程名称|流程名|模型名称|流程分类|模型分类|分类编码"
@@ -39,13 +46,31 @@ _FLOW_METADATA_VERB_RE = re.compile(
 
 
 def unsupported_flow_automation_message(user_input: str) -> str | None:
-    """邮件/短信/脚本等自动化能力当前流程引擎不落地，生成前直接说明。"""
+    """邮件/短信/脚本/超时自动动作等能力当前流程引擎不落地，生成前直接说明。"""
     text = (user_input or "").strip()
-    if not text or not _UNSUPPORTED_AUTOMATION_RE.search(text):
+    if not text:
+        return None
+    if _UNSUPPORTED_AUTO_ACTION_RE.search(text):
+        return (
+            "当前流程引擎只支持人工审批节点和网关，不支持超时自动通过、自动审批、"
+            "自动提醒或自动催办。可以设置审批到期时间，但到期后仍需人工处理；"
+            "请改为人工审批步骤。"
+        )
+    if not _UNSUPPORTED_AUTOMATION_RE.search(text):
         return None
     return (
         "当前流程引擎只支持人工审批节点和网关，不支持自动发送邮件、短信或执行脚本，"
         "不能生成这类节点。可以改为由人工节点处理通知，或先移除自动发送步骤。"
+    )
+
+
+def unsupported_flow_boundary_removal_message(user_input: str) -> str | None:
+    """流程必须保留开始与结束节点，删除边界节点的请求在生成前直接拦截。"""
+    if not _BOUNDARY_REMOVE_RE.search((user_input or "").strip()):
+        return None
+    return (
+        "流程必须保留一个开始节点和一个结束节点，不能删除开始或结束节点。"
+        "如果只是想调整中间步骤，请说明要删除或修改的审批/处理节点。"
     )
 
 
@@ -98,7 +123,8 @@ class FlowGraphValidator:
         seen_ids: set[str] = set()
         for node in nodes:
             self._check_node_basic(node, context, seen_ids, errors, warnings)
-            self._check_node_assignee(node, errors)
+            self._check_node_assignee(node, context, errors)
+        self._check_boundary_nodes(nodes, errors)
         self._check_forms_available(context, errors)
         for node in nodes:
             self._check_node_form(node, context, errors)
@@ -191,10 +217,41 @@ class FlowGraphValidator:
                 )
             )
 
-    def _check_node_assignee(self, node: dict, errors: list[ValidationError]) -> None:
+    def _check_boundary_nodes(
+        self, nodes: list[dict], errors: list[ValidationError]
+    ) -> None:
+        types = {(node.get("type") or "").upper() for node in nodes}
+        if "START_EVENT" not in types:
+            errors.append(
+                ValidationError("NODE_N013", "流程必须保留一个开始节点（START_EVENT）")
+            )
+        if "END_EVENT" not in types:
+            errors.append(
+                ValidationError("NODE_N014", "流程必须保留一个结束节点（END_EVENT）")
+            )
+
+    def _check_node_assignee(
+        self,
+        node: dict,
+        context: ValidatorContext,
+        errors: list[ValidationError],
+    ) -> None:
         if (node.get("type") or "").upper() != "USER_TASK":
             return
-        has_assignee = bool(user_task_assignee(node))
+        assignee = user_task_assignee(node)
+        if assignee and not _is_valid_assignee(assignee):
+            if _matches_baseline_assignee(node, context):
+                return
+            errors.append(
+                ValidationError(
+                    "NODE_N015",
+                    f"审批节点 '{node.get('name')}' 的办理人 '{assignee}' 不是有效的用户 ID，"
+                    "请提供数字用户 ID 或 ${initiator} 等流程变量表达式",
+                    element_id=node.get("id"),
+                )
+            )
+            return
+        has_assignee = bool(assignee)
         if (
             has_assignee
             or _candidate_values(node.get("candidate_groups"))
@@ -460,6 +517,22 @@ class FlowGraphValidator:
                         element_id=node_id,
                     )
                 )
+
+
+def _is_valid_assignee(value: str) -> bool:
+    text = value.strip()
+    if re.fullmatch(r"\d+(?:\s*,\s*\d+)*", text):
+        return True
+    return text.startswith("${") and text.endswith("}") and len(text) > 3
+
+
+def _matches_baseline_assignee(node: dict, context: ValidatorContext) -> bool:
+    node_id = node.get("id")
+    baseline_assignee = user_task_assignee(node)
+    for baseline_node in context.current_form_data.get("nodes") or []:
+        if isinstance(baseline_node, dict) and baseline_node.get("id") == node_id:
+            return user_task_assignee(baseline_node) == baseline_assignee
+    return False
 
 
 def _candidate_values(value: object) -> set[str]:

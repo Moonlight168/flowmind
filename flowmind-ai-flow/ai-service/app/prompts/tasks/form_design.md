@@ -19,7 +19,9 @@
 
 修改必填、标题、默认值等字段配置时，使用 `update_widget.changes.options`，例如把字段改为选填应传 `{"options":{"required":false}}`。只提供本轮需要修改的键。
 
-修改表单设置（模型名、引用名、标签宽度/位置/对齐、组件大小、验证规则名、全局函数、全局 CSS）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 不支持 AI 生成，用户要求时说明需在设计器手动设置。
+修改表单设置（标签宽度/位置/对齐、组件大小、验证规则名、全局函数、全局 CSS）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。改表单名称使用顶层 `form_name`，不要用 `update_form_config` 伪装改名。`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 及任何事件脚本不支持 AI 生成，用户要求时说明需在「表单设置 › 表单事件设置」或组件属性中手动设置，不要输出空操作。
+- 移动字段必须给出锚点：`move_widget.after_name` 表示移到该字段之后，`move_widget.before_name` 表示移到该字段之前（两者不能同时填写）。用户说“移到最前面/第一位”时，使用 `before_name` 指向当前第一个字段的 `options.name`，不得留空锚点。
+- 修改字段类型优先使用 `update_widget` 修改 `changes.type`（如日期改为 `date`），保持原位置和其他选项；不要随意删除再新增；若确需删除后同名字段重建，必须用 `add_widget.after_name` 指明原位置的锚点字段。
 
 ## 组件类型选择
 
@@ -39,7 +41,8 @@
 
 ## 表单名
 
-- 「当前表单」里的 `formName` 为空，或用户要求改名时，在顶层输出 `form_name`，用 2-20 字概括用途，如"请假申请单"。
+- 「当前表单」里的 `formName` 为空，或用户要求改名时，在顶层输出 `form_name`，用 2-20 字概括用途，如"请假申请单"；即使当前已有 `formName`，用户明确要求改名也要覆盖输出。
+- 用户只要求改表单名称时，只输出顶层 `form_name`，`operations` 留空，不要输出 `update_form_config`、字段操作或其他无关修改。
 - `formName` 已有值且用户没要求改名时，不要输出 `form_name`。
 - 全量生成表单时，除组件类型外应尽量补齐字段 name、label、required、defaultValue、placeholder、校验规则、选项和布局；已有表单的增量修改只改用户明确涉及的字段。
 - 字段参数必须符合当前组件能力，只能使用下方属性清单列出的键，不得编造组件属性；无法确定业务字段含义或选项时应追问。

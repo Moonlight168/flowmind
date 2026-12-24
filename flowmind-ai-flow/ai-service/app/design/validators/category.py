@@ -21,15 +21,14 @@ _CATEGORY_FILLER_RE = re.compile(
 )
 _PUNCTUATION_RE = re.compile(r"[\s，,。.!！?？、:：;；\"'“”‘’（）()]")
 _EXPLICIT_CODE_RE = re.compile(
-    r"(?:(?:分类|流程)?编码|code)\s*(?:改为|改成|设为|设置为|为|是|[:：=])?\s*[\"'「“]?"
-    r"([A-Za-z][A-Za-z0-9_]*)",
+    r"(?:(?:分类|流程)?编码|code)\s*(?:改为|改成|设为|设置为|用|为|是|[:：=])?\s*[\"'「“]?"
+    r"([A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)*)",
     re.IGNORECASE,
 )
 _EXPLICIT_NAME_RE = re.compile(
     r"(?:分类名称|流程名称|名称|名字|叫做|叫|名为)\s*(?:改为|改成|设为|设置为|叫做|叫|为|是|[:：])?"
     r"\s*[\"'「“]?([^\s，,。；;、:：「」“”\"']{1,30})"
 )
-_EXPLICIT_NAME_SUFFIX_RE = re.compile(r"的?(?:流程)?分类$")
 
 
 class CategoryValidator:
@@ -106,7 +105,7 @@ def explicit_category_fields(user_input: str) -> dict[str, str]:
         fields["code"] = code_match.group(1)
     name_match = _EXPLICIT_NAME_RE.search(text)
     if name_match:
-        name = _EXPLICIT_NAME_SUFFIX_RE.sub("", name_match.group(1)).strip()
+        name = name_match.group(1).strip()
         if name and name not in {"流程", "分类"}:
             fields["category_name"] = name
     return fields

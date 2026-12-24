@@ -46,10 +46,19 @@ def search_forms(name: str = "") -> list[dict]:
         {
             "formId": r.get("formId"),
             "formName": r.get("formName"),
-            "formKey": r.get("formKey"),
+            "formKey": _resolve_form_key(r),
         }
         for r in rows[:_LIMIT]
     ]
+
+
+def _resolve_form_key(row: dict) -> str | None:
+    """后端列表接口不返回 formKey 时，用后端约定的 key_<formId> 兜底。"""
+    form_key = row.get("formKey")
+    if form_key:
+        return str(form_key)
+    form_id = row.get("formId")
+    return f"key_{form_id}" if form_id is not None else None
 
 
 @tool(description=load_prompt("tools/search_roles.md"))

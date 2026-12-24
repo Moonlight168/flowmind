@@ -190,9 +190,16 @@ def transform_to_vform3(
     transformed_widgets = [
         _transform_widget(widget) for widget in ai_result.get("widgetList", []) or []
     ]
+    name = (
+        ai_result.get("form_name")
+        or current.get("form_name")
+        or current.get("formName")
+        or ""
+    )
     return {
         **{key: value for key, value in current.items() if key != "content"},
-        "form_name": ai_result.get("form_name", "") or current.get("form_name", ""),
+        "form_name": name,
+        "formName": name,
         "widgetList": transformed_widgets,
         "formConfig": _build_form_config(
             ai_result.get("formConfig"), current.get("formConfig")

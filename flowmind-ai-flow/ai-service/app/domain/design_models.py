@@ -216,6 +216,13 @@ class MoveFormWidgetOperation(StrictModel):
     op: Literal["move_widget"]
     widget_name: str
     after_name: str | None = None
+    before_name: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_single_anchor(self) -> "MoveFormWidgetOperation":
+        if self.after_name and self.before_name:
+            raise ValueError("move_widget 的 after_name 与 before_name 不能同时填写")
+        return self
 
 
 FormOperation = Annotated[
@@ -230,8 +237,8 @@ FormOperation = Annotated[
 
 
 class FormDesign(StrictModel):
-    operations: list[FormOperation] = Field(min_length=1)
-    #: 新建/未命名表单时建议的表单名；已有名字的表单不必重复给出
+    operations: list[FormOperation] = Field(default_factory=list)
+    #: 用户要求修改或创建表单时给出的表单名称（纯改名时允许 operations 为空）
     form_name: str | None = None
 
 

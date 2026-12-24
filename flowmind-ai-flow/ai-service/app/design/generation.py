@@ -13,6 +13,7 @@ from langgraph.prebuilt import create_react_agent
 from pydantic import ValidationError
 
 from app.config.settings import settings
+from app.core.auth_context import get_current_user
 from app.design.design_specs import resolve_spec
 from app.infra.logger import logger
 from app.infra.observability import langchain_config
@@ -60,6 +61,17 @@ def run_react_agent(
                 "开始事件没有绑定现有表单时，必须同时在顶层输出 `new_forms`，"
                 "为开始节点生成完整表单草案（node_ids 包含开始节点 id），"
                 "不得留空 form_key。"
+            )
+        current_user = get_current_user()
+        if current_user is not None and current_user.user_id:
+            prompt_text += (
+                "\n\n## 当前登录用户\n"
+                f"当前登录用户：用户ID={current_user.user_id}，"
+                f"用户名={current_user.username}。\n"
+                "- 用户说“当前登录账号 / 当前登录用户 / 当前用户 / 我自己 / 本人”时，"
+                f'指的就是该用户，办理人 assignee 填 "{current_user.user_id}"。\n'
+                "- 用户按姓名或昵称指定审批人时，除非能从对话或检索结果确认数字用户 ID，"
+                "否则不要把姓名写入 assignee，应追问真实用户 ID。"
             )
     full_messages = [{"role": "system", "content": prompt_text}, *messages]
     schema = spec.schema

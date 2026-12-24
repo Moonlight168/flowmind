@@ -8,10 +8,12 @@ FlowMind 智能审批服务 - 设计生成节点
 4. 将 AI 回复追加到 messages
 """
 
+import re
 from itertools import pairwise
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from app.core.auth_context import get_current_user
 from app.core.exceptions import ErrorCode
 from app.design.generation import run_react_agent
 from app.design.history import compress_history
@@ -23,11 +25,15 @@ from app.design.validators.category import (
 )
 from app.design.validators.flow.graph import (
     unsupported_flow_automation_message,
+    unsupported_flow_boundary_removal_message,
     unsupported_flow_metadata_message,
 )
 from app.design.validators.form.field import (
     ambiguous_add_field_message,
+    explicit_form_rename,
+    is_form_rename_only,
     missing_field_request_message,
+    unsupported_form_script_message,
 )
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
@@ -69,9 +75,11 @@ def generate_node(state: AppState) -> AppState:
             return state
 
     if design_type == "form_design":
-        clarification = ambiguous_add_field_message(
-            user_input
-        ) or missing_field_request_message(user_input, current_form_data)
+        clarification = (
+            unsupported_form_script_message(user_input)
+            or ambiguous_add_field_message(user_input)
+            or missing_field_request_message(user_input, current_form_data)
+        )
         if clarification:
             state["intent"] = "clarification"
             state["design_output"] = {
@@ -82,9 +90,11 @@ def generate_node(state: AppState) -> AppState:
             return state
 
     if design_type == "flow_design" and state.get("mode", "design") == "design":
-        clarification = unsupported_flow_automation_message(
-            user_input
-        ) or unsupported_flow_metadata_message(user_input)
+        clarification = (
+            unsupported_flow_automation_message(user_input)
+            or unsupported_flow_boundary_removal_message(user_input)
+            or unsupported_flow_metadata_message(user_input)
+        )
         if clarification:
             state["intent"] = "clarification"
             state["design_output"] = {
@@ -148,6 +158,7 @@ def generate_node(state: AppState) -> AppState:
         conversation_history,
         mode,
         bool(state.get("allow_full_replace")),
+        user_input=user_input,
     )
     if (demo_assignee := state.get("leave_demo_assignee")) and "operations" in result:
         _apply_demo_assignee(result, demo_assignee)
@@ -202,6 +213,8 @@ def _generate_design_result(
     conversation_history: list[dict],
     mode: str,
     allow_full_replace: bool = False,
+    *,
+    user_input: str = "",
 ) -> dict:
     for attempt in range(2):
         result = run_react_agent(
@@ -220,6 +233,11 @@ def _generate_design_result(
         )
         if "operations" not in result:
             return result
+        result = _normalize_generated_operations(
+            result, design_type, current_form_data, mode, user_input
+        )
+        if result.get("intent") == "clarification":
+            return result
         try:
             return _materialize_result(
                 result,
@@ -234,6 +252,99 @@ def _generate_design_result(
                 conversation_history.append(_operation_retry_feedback(exc))
     operations = result.get("operations") or []
     return _invalid_operation_result(operations)
+
+
+_CURRENT_USER_ALIASES = {
+    "当前登录账号",
+    "当前登录用户",
+    "当前用户",
+    "我自己",
+    "本人",
+}
+_FIRST_POSITION_RE = re.compile(r"最前|第一|开头|首位|最上面")
+
+
+def _normalize_generated_operations(
+    result: dict,
+    design_type: str,
+    current_form_data: dict,
+    mode: str,
+    user_input: str,
+) -> dict:
+    """在应用操作前做确定性归一，避免模型漏填字段或误改无关配置。"""
+    operations = result.get("operations") or []
+    if design_type == "form_design":
+        form_name = explicit_form_rename(user_input)
+        if form_name:
+            result["form_name"] = form_name
+            if is_form_rename_only(user_input):
+                operations = []
+        operations = [
+            operation
+            for operation in operations
+            if not (
+                isinstance(operation, dict)
+                and operation.get("op") == "update_form_config"
+                and not (operation.get("changes") or {})
+            )
+        ]
+        if not is_form_rename_only(user_input):
+            _anchor_first_position_moves(operations, current_form_data, user_input)
+        if not operations and not str(result.get("form_name") or "").strip():
+            return {
+                "intent": "clarification",
+                "message": "没有识别到可应用的表单修改，请明确要修改的字段或表单名称。",
+            }
+    elif design_type == "flow_design" and mode == "design":
+        _apply_current_user_alias(operations)
+    result["operations"] = operations
+    return result
+
+
+def _anchor_first_position_moves(
+    operations: list[dict], current_form_data: dict, user_input: str
+) -> None:
+    if not _FIRST_POSITION_RE.search(user_input or ""):
+        return
+    widgets = current_form_data.get("widgetList") or []
+    if not widgets or not isinstance(widgets[0], dict):
+        return
+    first_name = str((widgets[0].get("options") or {}).get("name") or "").strip()
+    if not first_name:
+        return
+    for operation in operations:
+        if (
+            isinstance(operation, dict)
+            and operation.get("op") == "move_widget"
+            and not operation.get("after_name")
+            and not operation.get("before_name")
+        ):
+            operation["before_name"] = first_name
+
+
+def _apply_current_user_alias(operations: list[dict]) -> None:
+    current_user = get_current_user()
+    if current_user is None or not current_user.user_id:
+        return
+    user_id = str(current_user.user_id)
+
+    def replace_assignee(target: dict) -> None:
+        assignee = str(target.get("assignee") or "").strip()
+        if assignee in _CURRENT_USER_ALIASES:
+            target["assignee"] = user_id
+
+    for operation in operations:
+        if not isinstance(operation, dict):
+            continue
+        op = operation.get("op")
+        if op == "update_node" and isinstance(operation.get("changes"), dict):
+            replace_assignee(operation["changes"])
+        elif op == "add_node" and isinstance(operation.get("node"), dict):
+            replace_assignee(operation["node"])
+        elif op == "replace_graph":
+            for node in operation.get("nodes") or []:
+                if isinstance(node, dict):
+                    replace_assignee(node)
 
 
 def _complete_empty_flow_result(
@@ -359,14 +470,20 @@ def _materialize_result(
         else:
             payload.pop("new_forms", None)
 
-    # 新建表单时模型建议的表单名；已有名字的表单不覆盖
+    # 模型建议的表单名：新建表单时写入，已有名字的表单在用户明确要求改名时覆盖
     llm_form_name = result.get("form_name")
     if (
         isinstance(llm_form_name, str)
         and llm_form_name.strip()
-        and not str(payload.get("form_name") or "").strip()
+        and (
+            not str(payload.get("form_name") or "").strip()
+            or design_type == "form_design"
+        )
     ):
-        payload["form_name"] = llm_form_name.strip()
+        name = llm_form_name.strip()
+        payload["form_name"] = name
+        if design_type == "form_design":
+            payload["formName"] = name
 
     # 需要新建开始表单时先写占位 key，让 review 生成的 bpmn_xml 带上 formKey；
     # 前端创建表单后按占位替换成真实 key（AI 服务对业务后端只读，不在这里建）
