@@ -24,6 +24,7 @@ from app.design.validators.category import (
     missing_category_info_message,
 )
 from app.design.validators.flow.graph import (
+    unsupported_flow_assignee_name_message,
     unsupported_flow_automation_message,
     unsupported_flow_boundary_removal_message,
     unsupported_flow_metadata_message,
@@ -93,6 +94,7 @@ def generate_node(state: AppState) -> AppState:
         clarification = (
             unsupported_flow_automation_message(user_input)
             or unsupported_flow_boundary_removal_message(user_input)
+            or unsupported_flow_assignee_name_message(user_input)
             or unsupported_flow_metadata_message(user_input)
         )
         if clarification:
@@ -296,7 +298,21 @@ def _normalize_generated_operations(
                 "message": "没有识别到可应用的表单修改，请明确要修改的字段或表单名称。",
             }
     elif design_type == "flow_design" and mode == "design":
+        operations = [
+            operation
+            for operation in operations
+            if not (
+                isinstance(operation, dict)
+                and operation.get("op") == "update_node"
+                and not (operation.get("changes") or {})
+            )
+        ]
         _apply_current_user_alias(operations)
+        if not operations:
+            return {
+                "intent": "clarification",
+                "message": "没有识别到可应用的流程修改，请明确要调整的节点、连线或办理人。",
+            }
     result["operations"] = operations
     return result
 

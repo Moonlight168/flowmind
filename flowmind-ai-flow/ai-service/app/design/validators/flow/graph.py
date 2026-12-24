@@ -34,7 +34,17 @@ _UNSUPPORTED_AUTO_ACTION_RE = re.compile(
     r"(?:超时|到期|逾期|过期).{0,8}自动"
 )
 _BOUNDARY_REMOVE_RE = re.compile(
-    r"(?:删除|删掉|去掉|移除|去除).{0,8}(?:开始节点|结束节点|开始事件|结束事件)"
+    r"(?:删除|删掉|去掉|移除|去除).{0,8}(?:开始节点|结束节点|开始事件|结束事件)|"
+    r"(?:开始节点|结束节点|开始事件|结束事件).{0,8}(?:删除|删掉|去掉|移除|去除)"
+)
+_FLOW_ASSIGNEE_NAME_RE = re.compile(
+    r"(?:办理人|审批人|审批者|负责人)\s*"
+    r"(?:改成|改为|设为|设置为|换成|换为|指定为|绑定为|绑定|选为|为|是|[:：])?\s*"
+    r"[「“\"']?([\u4e00-\u9fff]{2,12})|"
+    r"(?:由|让|指定)\s*[「“\"']?([\u4e00-\u9fff]{2,8})\s*(?:来)?(?:审批|办理|处理)"
+)
+_ASSIGNEE_NAME_SKIP_RE = re.compile(
+    r"角色|管理员|发起人|当前|登录|我自己|本人|我|系统|流程|节点|表单|审批|办理|处理"
 )
 _UNSUPPORTED_AUTOMATION_NAME_RE = re.compile(r"邮件|短信|脚本|发送通知|自动通知|发通知")
 _FLOW_METADATA_TARGET_RE = re.compile(
@@ -72,6 +82,22 @@ def unsupported_flow_boundary_removal_message(user_input: str) -> str | None:
         "流程必须保留一个开始节点和一个结束节点，不能删除开始或结束节点。"
         "如果只是想调整中间步骤，请说明要删除或修改的审批/处理节点。"
     )
+
+
+def unsupported_flow_assignee_name_message(user_input: str) -> str | None:
+    """按姓名/昵称指定审批人时不能猜用户 ID，生成前直接转为追问。"""
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    for match in _FLOW_ASSIGNEE_NAME_RE.finditer(text):
+        name = (match.group(1) or match.group(2) or "").strip()
+        if not name or _ASSIGNEE_NAME_SKIP_RE.search(name):
+            continue
+        return (
+            f"无法按姓名或昵称直接指定审批人「{name}」。请提供真实用户 ID（数字），"
+            "或改为流程发起人、当前登录账号或审批角色。"
+        )
+    return None
 
 
 def unsupported_flow_metadata_message(user_input: str) -> str | None:

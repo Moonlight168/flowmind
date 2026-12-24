@@ -51,6 +51,16 @@ def review_node(state: AppState) -> AppState:
 
     context = _build_context(state)
     state["available_forms"] = context.available_forms
+    ambiguous_form = _ambiguous_form_choice_message(context)
+    if ambiguous_form:
+        state["intent"] = "clarification"
+        design_output["message"] = ambiguous_form
+        design_output["kind"] = "clarification"
+        design_output["review"] = {"passed": True, "errors": [], "suggestions": []}
+        state["design_output"] = design_output
+        state.setdefault("messages", []).append(AIMessage(content=ambiguous_form))
+        logger.info("[review] 表单同名，转为向用户追问具体表单")
+        return state
     if state.get("leave_demo_assignee"):
         _bind_leave_demo_form(design_output, context.available_forms)
     _resolve_existing_category(design_output, context)
@@ -423,6 +433,31 @@ def _design_clarification(
                 "请确认要归到哪个分类；如果要新建分类，请明确说明分类名称和编码。"
             )
 
+    return None
+
+
+def _ambiguous_form_choice_message(context: ValidatorContext) -> str | None:
+    """用户按名称指定了重名表单时，列出 ID 追问具体哪一张。"""
+    if context.design_type != "flow_design" or context.mode != "design":
+        return None
+    text = context.user_input or ""
+    grouped: dict[str, list[dict]] = {}
+    for form in context.available_forms:
+        name = str(form.get("formName") or "").strip()
+        if name:
+            grouped.setdefault(name, []).append(form)
+    for name, forms in grouped.items():
+        if len(forms) < 2 or name not in text:
+            continue
+        lines = "\n".join(
+            f"- {name}（ID: {form.get('formId')}）"
+            for form in forms[:10]
+            if form.get("formId") is not None
+        )
+        return (
+            f"有 {len(forms)} 张表单都叫「{name}」，请明确要使用哪一张：\n"
+            f"{lines}\n\n请回复表单 ID 或「名称 + ID」。"
+        )
     return None
 
 

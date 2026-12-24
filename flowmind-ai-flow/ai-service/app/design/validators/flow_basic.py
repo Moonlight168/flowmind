@@ -5,12 +5,19 @@ FlowMind 智能流程设计服务 - 流程基本信息校验器
 分类名/编码合法、流程描述不超过 200 字。
 """
 
+import re
+
 from app.design.validators.base import (
     ValidationError,
     ValidationResult,
     ValidatorContext,
 )
 from app.design.validators.category import CODE_PATTERN, resolve_category_code
+
+_GENERIC_CATEGORY_NAME_RE = re.compile(
+    r"^(?:不存在的?|没有的?|未知的?|随便的?|任意的?|其他|别的?|新的?|新|"
+    r"未命名的?|演示用的?)(?:流程)?分类$|^(?:不存在|没有|未知|随便|任意)$"
+)
 
 
 class FlowBasicValidator:
@@ -56,12 +63,15 @@ class FlowBasicValidator:
         if (
             creates_category
             and category_name
-            and category_name not in (context.user_input or "")
+            and (
+                category_name not in (context.user_input or "")
+                or _GENERIC_CATEGORY_NAME_RE.fullmatch(category_name)
+            )
         ):
             errors.append(
                 ValidationError(
                     "FLOW_B006",
-                    f"未找到匹配的流程分类，且用户没有要求在需求中新建分类「{category_name}」",
+                    f"未找到匹配的流程分类，且不能按「{category_name}」自动新建分类",
                 )
             )
 
