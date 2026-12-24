@@ -606,9 +606,10 @@ def _calculate_di_bounds(
     )
 
     ids_by_level = _group_ids_by_level(drawable_ids, levels)
+    event_y = 220 + (80 - 36) / 2
     bounds: dict[str, Bounds] = {
-        "StartEvent_1": (180, 222, 36, 36),
-        "EndEvent_1": (180 + levels["EndEvent_1"] * 220, 222, 36, 36),
+        "StartEvent_1": (180, event_y, 36, 36),
+        "EndEvent_1": (180 + levels["EndEvent_1"] * 220, event_y, 36, 36),
     }
     node_by_canonical = {
         canonical[node_id]: node

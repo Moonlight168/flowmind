@@ -50,11 +50,17 @@ def preserve_bpmn_metadata(
         raise ValueError("BPMN XML 缺少 process 元素")
 
     _restore_boundary_ids(original_process, generated)
+    topology_changed = _topology_signature(original_process) != _topology_signature(
+        generated_process
+    )
     _copy_unmanaged_attributes(original, generated)
     _copy_unmanaged_attributes(original_process, generated_process)
     _merge_process_elements(original_process, generated_process)
     _copy_definition_extensions(original, generated)
-    _preserve_existing_diagram(original, generated)
+    if topology_changed:
+        _keep_generated_diagram_with_extra_shapes(original, generated)
+    else:
+        _preserve_existing_diagram(original, generated)
     original_id = original_process.get("id")
     generated_id = generated_process.get("id")
     if keep_process_id and original_id and original_id != generated_id:
@@ -187,6 +193,55 @@ def _copy_definition_extensions(
         if element_id and element_id in generated_ids:
             continue
         generated.append(deepcopy(child))
+
+
+def _topology_signature(
+    process: etree._Element,
+) -> tuple[tuple[tuple[str, str], ...], tuple[tuple[str, str, str], ...]]:
+    nodes = tuple(
+        sorted(
+            (child.get("id") or "", _localname(child))
+            for child in process
+            if _localname(child) in _MANAGED_FLOW_ELEMENTS
+        )
+    )
+    flows = tuple(
+        sorted(
+            (
+                child.get("id") or "",
+                child.get("sourceRef") or "",
+                child.get("targetRef") or "",
+            )
+            for child in process
+            if _localname(child) == "sequenceFlow"
+        )
+    )
+    return nodes, flows
+
+
+def _keep_generated_diagram_with_extra_shapes(
+    original: etree._Element, generated: etree._Element
+) -> None:
+    """Rebuild layout when nodes or connections change instead of reusing stale bounds.
+
+    Rename/assignee edits keep the user's manual layout, while structural edits
+    take the fresh layered layout so a new node cannot land at an old offset and
+    leave the end event stranded in the middle of the flow.
+    """
+    generated_plane = _first_by_localname(generated, "BPMNPlane")
+    original_plane = _first_by_localname(original, "BPMNPlane")
+    if generated_plane is None or original_plane is None:
+        return
+    present = {
+        child.get("bpmnElement")
+        for child in generated_plane
+        if child.get("bpmnElement")
+    }
+    business_ids = set(_elements_by_id(generated))
+    for source in original_plane:
+        business_id = source.get("bpmnElement")
+        if business_id and business_id not in present and business_id in business_ids:
+            generated_plane.append(deepcopy(source))
 
 
 def _preserve_existing_diagram(

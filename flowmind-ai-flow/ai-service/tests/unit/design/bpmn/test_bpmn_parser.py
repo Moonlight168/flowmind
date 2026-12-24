@@ -278,3 +278,52 @@ def test_changed_edge_id_does_not_restore_stale_waypoints():
     assert float(first_waypoint.get("x")) == float(bounds.get("x")) + float(
         bounds.get("width")
     )
+
+
+def test_structural_edit_rebuilds_layout_so_inserted_node_stays_aligned():
+    structure = {
+        "nodes": [
+            {"id": "submit", "type": "USER_TASK", "name": "提交申请"},
+            {"id": "approve", "type": "USER_TASK", "name": "审批"},
+        ],
+        "edges": [
+            {"source": "start", "target": "submit"},
+            {"source": "submit", "target": "approve"},
+            {"source": "approve", "target": "end"},
+        ],
+    }
+    original = generate_bpmn_xml(structure, {"code": "expense"})
+    flat = parse_bpmn_to_flat(original)
+    updated = apply_design_operations(
+        "flow_design",
+        flat,
+        [
+            {
+                "op": "add_node",
+                "after_id": "approve",
+                "node": {
+                    "id": "finance",
+                    "name": "财务复核",
+                    "type": "USER_TASK",
+                },
+            }
+        ],
+    )
+    merged = preserve_bpmn_metadata(
+        original, generate_bpmn_xml(updated, {"code": "expense"})
+    )
+    root = etree.fromstring(merged.encode())
+
+    def bounds(node_id: str) -> tuple[float, float]:
+        shape = next(item for item in root.iter() if item.get("bpmnElement") == node_id)
+        box = next(item for item in shape if etree.QName(item).localname == "Bounds")
+        return float(box.get("x")), float(box.get("y"))
+
+    approve_x, approve_y = bounds("approve")
+    finance_x, finance_y = bounds("finance")
+    end_x, end_y = bounds("EndEvent_1")
+
+    assert finance_x > approve_x
+    assert finance_y == approve_y
+    assert end_y + 18 == finance_y + 40
+    assert end_x > finance_x
