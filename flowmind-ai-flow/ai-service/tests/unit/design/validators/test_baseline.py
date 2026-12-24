@@ -102,6 +102,33 @@ def test_add_node_may_split_the_original_outgoing_edge():
     assert not BaselineValidator().validate(output, ctx).is_valid
 
 
+def test_add_node_before_node_may_rewire_every_incoming_edge():
+    ctx = ValidatorContext(
+        design_type="flow_design",
+        current_form_data={
+            "nodes": [{"id": "gm"}, {"id": "dm"}, {"id": "finance"}],
+            "edges": [
+                {"source": "gm", "target": "finance"},
+                {"source": "dm", "target": "finance"},
+            ],
+        },
+        user_input="在财务复核之前增加出纳付款节点",
+    )
+    output = {
+        "nodes": [{"id": "gm"}, {"id": "dm"}, {"id": "cashier"}, {"id": "finance"}],
+        "edges": [
+            {"source": "gm", "target": "cashier"},
+            {"source": "dm", "target": "cashier"},
+            {"source": "cashier", "target": "finance"},
+        ],
+        "operations": [
+            {"op": "add_node", "before_id": "finance", "node": {"id": "cashier"}}
+        ],
+    }
+
+    assert BaselineValidator().validate(output, ctx).is_valid
+
+
 def test_full_replace_on_existing_baseline_is_not_exempt():
     """已有设计上的全量替换不再有授权豁免，基线保留校验照常拦截。"""
     flow_context = ValidatorContext(

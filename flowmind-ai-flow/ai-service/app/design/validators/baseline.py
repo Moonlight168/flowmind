@@ -124,7 +124,11 @@ def _is_valid_edge_split(edge: tuple, output: dict) -> bool:
     }
     for operation in output.get("operations") or []:
         node_id = (operation.get("node") or {}).get("id")
-        if operation.get("op") != "add_node" or operation.get("after_id") != edge[0]:
+        if operation.get("op") != "add_node" or not node_id:
+            continue
+        splits_after = operation.get("after_id") == edge[0]
+        splits_before = operation.get("before_id") == edge[1]
+        if not (splits_after or splits_before):
             continue
         if (edge[0], node_id) in output_edges and (node_id, edge[1]) in output_edges:
             return True
