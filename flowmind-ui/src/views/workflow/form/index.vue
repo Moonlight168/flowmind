@@ -526,10 +526,43 @@ getList();
     align-items: center;
   }
 
-  /* 覆盖 VForm 3 组件库中的高度样式 */
-  :deep(.widget-collapse .el-collapse-item__content ul .container-widget-item),
-  :deep(.widget-collapse .el-collapse-item__content ul .field-widget-item) {
-    height: auto !important;
+  /* VForm 的 SVG 会受全局块级样式影响，组件名称随之掉到下一行。 */
+  :deep(.widget-collapse .el-collapse-item__content ul) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 2px 10px 6px;
+
+    &::after {
+      content: none;
+    }
+
+    > :is(.container-widget-item, .field-widget-item) {
+      display: flex;
+      align-items: center;
+      float: none;
+      width: auto;
+      height: auto;
+      min-height: 34px;
+      margin: 0;
+      padding: 5px 6px;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+
+      > span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .svg-icon {
+        flex: none;
+        margin: 0;
+      }
+    }
   }
 
   /* 修复字段操作按钮显示问题 */
