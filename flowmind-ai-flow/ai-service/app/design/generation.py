@@ -57,6 +57,9 @@ def run_react_agent(
                 "\n\n## 当前输出模式\n"
                 "必须使用唯一一个 `replace_graph` 操作输出完整 nodes 和 edges；"
                 "不得使用 `after_id`，不得引用历史节点 ID。"
+                "开始事件没有绑定现有表单时，必须同时在顶层输出 `new_forms`，"
+                "为开始节点生成完整表单草案（node_ids 包含开始节点 id），"
+                "不得留空 form_key。"
             )
     full_messages = [{"role": "system", "content": prompt_text}, *messages]
     schema = spec.schema

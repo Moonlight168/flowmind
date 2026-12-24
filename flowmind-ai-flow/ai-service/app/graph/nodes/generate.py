@@ -17,6 +17,11 @@ from app.design.generation import run_react_agent
 from app.design.history import compress_history
 from app.design.intent import discriminate_intent
 from app.design.operations import apply_design_operations
+from app.design.validators.category import missing_category_info_message
+from app.design.validators.form.field import (
+    ambiguous_add_field_message,
+    missing_field_request_message,
+)
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
@@ -44,6 +49,30 @@ def generate_node(state: AppState) -> AppState:
         state["intent"] = "clarification"
         state["design_output"] = {"message": "请明确您的需求"}
         return state
+
+    if design_type == "category_design":
+        clarification = missing_category_info_message(user_input, current_form_data)
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
+
+    if design_type == "form_design":
+        clarification = ambiguous_add_field_message(
+            user_input
+        ) or missing_field_request_message(user_input, current_form_data)
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
 
     # 阶段1：意图判别（clarification/rollback 提前分流，不调生成）
     intent = (

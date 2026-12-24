@@ -166,3 +166,77 @@ def test_form_config_unknown_key_is_rejected_and_manual_key_hinted():
         e.rule_id == "FORM_FF012" and "ghost" in e.message for e in result.errors
     )
     assert any(hint["prop"] == "customClass" for hint in result.manual_hints)
+
+def test_ambiguous_add_field_asks_instead_of_updating_existing_widget():
+    output = {
+        "widgetList": [
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "reason", "label": "请假事由", "required": True},
+            }
+        ],
+        "operations": [
+            {
+                "op": "update_widget",
+                "widget_name": "reason",
+                "changes": {"options": {"required": True}},
+            }
+        ],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="在请假申请单中再加一个字段",
+        current_form_data={"widgetList": [{"type": "input", "formItemFlag": True, "options": {"name": "reason", "label": "请假事由"}}]},
+    )
+    result = FormFieldValidator().validate(output, context)
+    assert any(e.rule_id == "FORM_FF013" for e in result.errors)
+
+
+def test_removing_missing_field_asks_instead_of_touching_other_widget():
+    output = {
+        "widgetList": [
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "phone", "label": "手机号"},
+            }
+        ],
+        "operations": [
+            {
+                "op": "update_widget",
+                "widget_name": "phone",
+                "changes": {"options": {"label": "手机号"}},
+            }
+        ],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="删除备用联系电话字段",
+        current_form_data={"widgetList": [{"type": "input", "formItemFlag": True, "options": {"name": "phone", "label": "手机号"}}]},
+    )
+    result = FormFieldValidator().validate(output, context)
+    assert any(e.rule_id == "FORM_FF014" for e in result.errors)
+    assert any("备用联系电话" in e.message for e in result.errors)
+
+
+def test_unsupported_request_hints_even_when_model_emits_no_property():
+    output = {
+        "widgetList": [
+            {
+                "type": "textarea",
+                "formItemFlag": True,
+                "options": {"name": "reason", "label": "请假事由"},
+            }
+        ],
+        "operations": [{"op": "update_form_config", "changes": {}}],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="给请假事由字段生成自定义 CSS 样式和任意 JavaScript onchange 事件并直接执行",
+        current_form_data={"widgetList": [{"type": "textarea", "formItemFlag": True, "options": {"name": "reason", "label": "请假事由"}}]},
+    )
+    result = FormFieldValidator().validate(output, context)
+    assert result.is_valid
+    assert {hint["prop"] for hint in result.manual_hints} >= {"customClass", "onChange"}
+    assert any(hint["field"] == "请假事由" for hint in result.manual_hints)

@@ -158,3 +158,25 @@ def test_missing_form_without_complete_draft_asks_for_input():
 
     assert message is not None
     assert "没有表单" in message
+
+def test_form_missing_field_request_becomes_user_facing_clarification():
+    context = _ctx(design_type="form_design", mode="design")
+    message = _design_clarification(
+        [ValidationError("FORM_FF014", "表单里没有找到「备用联系电话」字段。")], context
+    )
+    assert message == "表单里没有找到「备用联系电话」字段。"
+
+
+def test_flow_start_missing_form_becomes_friendly_clarification():
+    context = _ctx(
+        mode="design",
+        available_forms=[{"formKey": "key_1", "formName": "请假申请表单"}],
+    )
+    message = _design_clarification(
+        [ValidationError("NODE_N005", "开始节点缺少 form_key，请调用 search_forms 选择表单", element_id="start")],
+        context,
+    )
+    assert message is not None
+    assert "form_key" not in message
+    assert "search_forms" not in message
+    assert "请假申请表单" in message

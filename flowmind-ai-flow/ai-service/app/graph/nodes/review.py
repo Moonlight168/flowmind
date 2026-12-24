@@ -352,6 +352,35 @@ def _design_clarification(
     """
     rule_ids = {e.rule_id for e in errors}
 
+    # 表单：模糊新增字段 / 目标字段不存在，直接把校验器的用户向追问透出
+    for rule_id in ("FORM_FF013", "FORM_FF014"):
+        if rule_id in rule_ids:
+            return next(error.message for error in errors if error.rule_id == rule_id)
+
+    # 流程：开始节点缺表单时不要向用户暴露 form_key/search_forms 内部术语
+    missing_start_form = next(
+        (
+            error
+            for error in errors
+            if error.rule_id == "NODE_N005" and "缺少 form_key" in error.message
+        ),
+        None,
+    )
+    if missing_start_form is not None:
+        available = context.available_forms
+        if available:
+            names = "\n".join(
+                f"- {form.get('formName') or form.get('formKey')}"
+                for form in available[:10]
+                if form.get("formName") or form.get("formKey")
+            )
+            return (
+                "开始节点还没有绑定表单。\n\n"
+                f"现有表单：\n{names}\n\n"
+                "请说明开始时要填写哪些申请信息，或指定使用哪张表单。"
+            )
+        return "开始节点需要一张申请表单。\n\n请说明开始时要填写哪些申请信息。"
+
     # 流程设计没有表单：开始节点强制要 form_key，重试不可能通过
     if "NODE_N010" in rule_ids:
         return "当前系统还没有表单。\n\n请先创建表单，再回来生成流程。"

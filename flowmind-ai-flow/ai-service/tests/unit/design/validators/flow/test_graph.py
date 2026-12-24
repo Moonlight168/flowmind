@@ -267,3 +267,43 @@ def test_edge_condition_field_must_exist_in_available_form():
     )
     result = FlowGraphValidator().validate({"nodes": nodes, "edges": edges}, context)
     assert any(e.rule_id == "EDGE_E009" for e in result.errors)
+
+def test_gateway_condition_can_reference_pending_new_form_field():
+    output = {
+        "nodes": [
+            {"id": "start", "type": "START_EVENT", "name": "提交申请"},
+            {"id": "gw", "type": "EXCLUSIVE_GATEWAY", "name": "金额判断"},
+            {"id": "high", "type": "USER_TASK", "name": "财务审批", "assignee": "admin"},
+            {"id": "end", "type": "END_EVENT", "name": "结束"},
+        ],
+        "edges": [
+            {"source": "start", "target": "gw"},
+            {
+                "source": "gw",
+                "target": "high",
+                "condition": {"field": "contract_amount", "operator": "gt", "value": 50000},
+            },
+            {"source": "gw", "target": "end", "is_default": True},
+            {"source": "high", "target": "end"},
+        ],
+        "new_forms": [
+            {
+                "form_name": "合同申请单",
+                "node_ids": ["start"],
+                "widgetList": [
+                    {
+                        "type": "number",
+                        "formItemFlag": True,
+                        "options": {"name": "contract_amount", "label": "合同金额"},
+                    }
+                ],
+                "formConfig": {},
+            }
+        ],
+    }
+    context = _ctx(
+        available_forms=[{"formId": 1, "formName": "已有表单"}],
+        forms_lookup_complete=True,
+    )
+    result = FlowGraphValidator().validate(output, context)
+    assert not any(e.rule_id == "EDGE_E009" for e in result.errors)

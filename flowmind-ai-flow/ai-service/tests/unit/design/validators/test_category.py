@@ -50,3 +50,14 @@ def test_category_remark_over_200_is_warning_only():
     )
     assert result.is_valid
     assert any(error.rule_id == "CAT_C004" for error in result.warnings)
+
+def test_missing_category_info_asks_for_name_and_code():
+    from app.design.validators.category import missing_category_info_message
+
+    assert missing_category_info_message("帮我建个分类", {}) is not None
+    assert missing_category_info_message("创建分类", {}) is not None
+    assert (
+        missing_category_info_message("创建一个采购管理分类，编码 purchase", {})
+        is None
+    )
+    assert missing_category_info_message("修改名字", {"code": "leave"}) is None

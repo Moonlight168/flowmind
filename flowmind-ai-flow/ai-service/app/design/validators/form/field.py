@@ -10,6 +10,10 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from app.design.catalog.form_policy import (
+    form_config_manual_location,
+    manual_location,
+)
 from app.design.catalog.form_schema import validate_ai_options, validate_form_config
 from app.design.catalog.vform3_widgets import (
     CONTAINER_TYPES,
@@ -29,6 +33,22 @@ NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 OPTION_ITEM_TYPES = {"radio", "checkbox", "select", "cascader"}
 ALLOWED_WIDGET_TYPES = set(WIDGET_TYPES)
 
+# 用户明确要求“再加一个字段”却没给字段定义时，不能拿无关修改凑数。
+_ADD_FIELD_HINT_RE = re.compile(
+    r"(?:再|还)?(?:加|增加|新增|添加)\s*(?:一?个)?\s*字段\s*[。.!！?？]*$"
+)
+# 从“删除/修改 XXX 字段”里提取目标字段名，用于识别不存在的字段。
+_FIELD_ACTION_RE = re.compile(
+    r"(?:删除|删掉|移除|去掉|修改|更改|改掉)\s*(?:不存在的?)?\s*"
+    r"[「“\"']?([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_]*?)"
+    r"[」”\"']?\s*(?:字段|一栏|项|栏)"
+)
+_UNSUPPORTED_CSS_RE = re.compile(r"自定义\s*css|customclass|css\s*样式", re.IGNORECASE)
+_UNSUPPORTED_EVENT_RE = re.compile(
+    r"事件属性|onchange|onformcreated|onformmounted|onformdatachange|javascript",
+    re.IGNORECASE,
+)
+
 
 class FormFieldValidator:
     def validate(self, output: dict, context: ValidatorContext) -> ValidationResult:
@@ -42,8 +62,10 @@ class FormFieldValidator:
         for widget in iter_widgets(widgets):
             self._check_widget(widget, seen_names, errors, warnings)
         hints = self._check_ai_properties(output, errors)
+        _check_user_field_requests(output, context, errors)
+        hints.extend(_requested_manual_hints(output, context))
         result = ValidationResult.from_errors(errors + warnings)
-        result.manual_hints = hints
+        result.manual_hints = _dedupe_hints(hints)
         return result
 
     def _check_widget(
@@ -205,6 +227,92 @@ class FormFieldValidator:
         return hints
 
 
+def ambiguous_add_field_message(user_input: str) -> str | None:
+    """用户只说“再加一个字段”时，先追问字段名称和类型。"""
+    if _ADD_FIELD_HINT_RE.search((user_input or "").strip()):
+        return "想新增什么字段？请告诉我字段名称和类型，例如输入框、下拉框。"
+    return None
+
+
+def missing_field_request_message(
+    user_input: str, current_form_data: dict
+) -> str | None:
+    """用户要删除/修改的字段不在当前表单里时，返回带当前字段列表的追问。"""
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    labels = _labels_from_widgets(current_form_data.get("widgetList") or [])
+    for match in _FIELD_ACTION_RE.finditer(text):
+        target = match.group(1).strip()
+        if not target or _label_matches(target, labels):
+            continue
+        current = "、".join(labels) if labels else "无"
+        return (
+            f"表单里没有找到「{target}」字段。当前字段有：{current}，"
+            "请确认要操作哪个字段。"
+        )
+    return None
+
+
+def _check_user_field_requests(
+    output: dict,
+    context: ValidatorContext,
+    errors: list[ValidationError],
+) -> None:
+    """拦住两类静默误改：模糊新增字段、对不存在字段的删除/修改。"""
+    if context.design_type != "form_design" or context.mode != "design":
+        return
+    user_input = (context.user_input or "").strip()
+    if not user_input:
+        return
+    operations = output.get("operations") or []
+    op_names = {
+        str(operation.get("op") or "")
+        for operation in operations
+        if isinstance(operation, dict)
+    }
+    ambiguous = ambiguous_add_field_message(user_input)
+    if ambiguous and not ({"add_widget", "replace_form"} & op_names):
+        errors.append(ValidationError("FORM_FF013", ambiguous))
+    missing = missing_field_request_message(user_input, context.current_form_data)
+    if missing:
+        errors.append(ValidationError("FORM_FF014", missing))
+
+
+def _requested_manual_hints(
+    output: dict, context: ValidatorContext
+) -> list[dict[str, str]]:
+    """用户明确要自定义 CSS / 事件脚本时，即使模型没输出这些键也给手动提示。"""
+    if context.design_type != "form_design" or context.mode != "design":
+        return []
+    text = context.user_input or ""
+    target_label, target_type = _find_mentioned_widget(context, text)
+    hints: list[dict[str, str]] = []
+    if _UNSUPPORTED_CSS_RE.search(text):
+        form_level = "表单设置" in text or "全局" in text
+        hints.append(
+            {
+                "field": "表单设置" if form_level else target_label or "组件",
+                "prop": "customClass",
+                "where": (
+                    form_config_manual_location("customClass")
+                    if form_level
+                    else manual_location(target_type or "input", "customClass")
+                ),
+            }
+        )
+    if _UNSUPPORTED_EVENT_RE.search(text):
+        prop = "onChange" if "onchange" in text.lower() else "事件属性"
+        hints.append(
+            {
+                "field": target_label or "组件",
+                "prop": prop,
+                "where": manual_location(target_type or "input", "onChange"),
+            }
+        )
+    return hints
+
+
 def _ai_option_sources(output: dict) -> Iterator[tuple[str, str, Any]]:
     """只校验 AI 本轮填写的属性，不碰基线表单里已有的完整 VForm3 默认值。"""
     operations = output.get("operations")
@@ -256,6 +364,53 @@ def _ai_form_config_sources(output: dict) -> Iterator[Any]:
             yield operation.get("formConfig") or {}
         elif operation.get("op") == "update_form_config":
             yield operation.get("changes") or {}
+
+
+def _dedupe_hints(hints: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen: set[tuple[str, str, str]] = set()
+    result: list[dict[str, str]] = []
+    for hint in hints:
+        key = (hint.get("field", ""), hint.get("prop", ""), hint.get("where", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(hint)
+    return result
+
+
+def _labels_from_widgets(widgets: list[dict]) -> list[str]:
+    labels: list[str] = []
+    for widget in iter_widgets(widgets):
+        options = widget.get("options") or {}
+        label = str(options.get("label") or "").strip()
+        name = str(options.get("name") or "").strip()
+        if label or name:
+            labels.extend(part for part in (label, name) if part)
+    return list(dict.fromkeys(labels))
+
+
+def _label_matches(target: str, labels: list[str]) -> bool:
+    normalized = target.strip().lower()
+    return any(
+        normalized == label.lower()
+        or normalized in label.lower()
+        or label.lower() in normalized
+        for label in labels
+        if label
+    )
+
+
+def _find_mentioned_widget(
+    context: ValidatorContext, text: str
+) -> tuple[str, str]:
+    widgets = context.current_form_data.get("widgetList") or []
+    for widget in iter_widgets(widgets):
+        options = widget.get("options") or {}
+        label = str(options.get("label") or "").strip()
+        name = str(options.get("name") or "").strip()
+        if (label and label in text) or (name and name in text):
+            return label or name, str(widget.get("type") or "")
+    return "", ""
 
 
 def _max_depth(items: list[dict]) -> int:

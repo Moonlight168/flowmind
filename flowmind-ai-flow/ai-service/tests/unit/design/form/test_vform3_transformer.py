@@ -163,3 +163,33 @@ def test_form_config_only_accepts_supported_ai_fields_without_polluting_current(
     assert config["onFormMounted"] == "console.log('old')"
     assert config["onFormCreated"] == ""
     assert "unknownKey" not in config
+
+def test_grid_implicit_columns_are_normalized_to_grid_col():
+    result = transform_to_vform3(
+        {
+            "form_name": "合同初审",
+            "widgetList": [
+                {
+                    "type": "grid",
+                    "formItemFlag": False,
+                    "options": {"gutter": 12},
+                    "cols": [
+                        {
+                            "span": 12,
+                            "widgetList": [
+                                {
+                                    "type": "input",
+                                    "formItemFlag": True,
+                                    "options": {"name": "contract_name", "label": "合同名称"},
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    col = result["widgetList"][0]["cols"][0]
+    assert col["type"] == "grid-col"
+    assert col["options"]["span"] == 12
+    assert col["widgetList"][0]["options"]["name"] == "contract_name"

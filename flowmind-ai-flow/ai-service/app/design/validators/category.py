@@ -15,6 +15,11 @@ from app.design.validators.base import (
 )
 
 CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+_CATEGORY_FILLER_RE = re.compile(
+    r"帮我|帮忙|请|创建|新建|建立|设计|修改|编辑|添加|新增|做|建|一个|一下|个|"
+    r"分类|吧|的"
+)
+_PUNCTUATION_RE = re.compile(r"[\s，,。.!！?？、:：;；\"'“”‘’（）()]")
 
 
 class CategoryValidator:
@@ -65,6 +70,21 @@ class CategoryValidator:
                 )
             )
         return ValidationResult.from_errors(errors + warnings)
+
+
+def missing_category_info_message(
+    user_input: str, current_form_data: dict
+) -> str | None:
+    """用户只说“帮我建个分类”时，先追问分类名称和编码。"""
+    if current_form_data.get("category_name") or current_form_data.get("code"):
+        return None
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    remainder = _PUNCTUATION_RE.sub("", _CATEGORY_FILLER_RE.sub("", text))
+    if remainder:
+        return None
+    return "请告诉我分类名称和编码，例如：采购管理，编码 purchase_management。"
 
 
 def _is_current_category(

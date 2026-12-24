@@ -102,9 +102,32 @@ def _attach_children(
     if widget_type == "table":
         result["rows"] = _transform_table_rows(widget.get("rows") or [{}])
         return
+    if widget_type == "grid":
+        result["cols"] = [
+            _transform_grid_col(col) for col in (widget.get("cols") or [])
+        ]
+        return
     child_key = _CHILD_KEYS[widget_type]
     children = widget.get(child_key) or []
     result[child_key] = [_transform_widget(child) for child in children]
+
+
+def _transform_grid_col(col: dict[str, Any]) -> dict[str, Any]:
+    """兼容 AI 简化形态：grid.cols 子项未显式写 type 时按 grid-col 转换。"""
+    if col.get("type") == "grid-col":
+        return _transform_widget(col)
+    options = dict(col.get("options") or {})
+    if "span" in col and "span" not in options:
+        options["span"] = col["span"]
+    normalized = {
+        **col,
+        "type": "grid-col",
+        "formItemFlag": False,
+        "options": options,
+    }
+    if "widgetList" not in normalized and isinstance(col.get("children"), list):
+        normalized["widgetList"] = col["children"]
+    return _transform_widget(normalized)
 
 
 def _transform_tabs(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:

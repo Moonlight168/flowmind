@@ -38,7 +38,8 @@ class FlowGraphValidator:
         warnings: list[ValidationError] = []
         self._validate_nodes(output, context, errors, warnings)
         self._validate_edges(
-            nodes, output.get("edges", []) or [], context, errors, warnings
+            nodes, output.get("edges", []) or [], context, errors, warnings,
+            output.get("new_forms") or [],
         )
         return ValidationResult.from_errors(errors + warnings)
 
@@ -222,6 +223,7 @@ class FlowGraphValidator:
         context: ValidatorContext,
         errors: list[ValidationError],
         warnings: list[ValidationError],
+        new_forms: list[dict] | None = None,
     ) -> None:
         if not edges:
             return
@@ -248,7 +250,7 @@ class FlowGraphValidator:
                         f"排他网关 '{gateway_id}' 最多只能有一条默认分支",
                     )
                 )
-        self._check_conditions(nodes, edges, context, errors)
+        self._check_conditions(nodes, edges, context, new_forms or [], errors)
         self._check_self_loops(edges, errors)
         self._check_start_out(nodes, edges, errors)
         self._check_reachability(nodes, edges, node_ids, warnings)
@@ -314,13 +316,14 @@ class FlowGraphValidator:
         nodes: list[dict],
         edges: list[dict],
         context: ValidatorContext,
+        new_forms: list[dict],
         errors: list[ValidationError],
     ) -> None:
         if not context.forms_lookup_complete:
             return
         form_fields = _available_form_fields(
             _bound_forms(nodes, context.available_forms)
-        )
+        ) | _available_form_fields(new_forms)
         for edge in edges:
             condition = edge.get("condition")
             if isinstance(condition, dict):
@@ -328,7 +331,8 @@ class FlowGraphValidator:
                     errors.append(
                         ValidationError(
                             "EDGE_E009",
-                            f"条件字段 '{condition.get('field')}' 不存在于可用表单中",
+                            f"条件字段 '{condition.get('field')}' 不存在于已绑定表单"
+                            f"或本次待创建表单中，可用字段: {sorted(form_fields)}",
                         )
                     )
             elif isinstance(condition, str):
@@ -336,7 +340,9 @@ class FlowGraphValidator:
                 if field and field not in form_fields:
                     errors.append(
                         ValidationError(
-                            "EDGE_E009", f"条件字段 '{field}' 不存在于可用表单中"
+                            "EDGE_E009",
+                            f"条件字段 '{field}' 不存在于已绑定表单或本次待创建表单中，"
+                            f"可用字段: {sorted(form_fields)}",
                         )
                     )
 

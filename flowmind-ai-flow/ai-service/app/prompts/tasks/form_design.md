@@ -12,6 +12,8 @@
 - `widget_name` 必须使用当前组件真实的 `options.name`，不得根据标签编造。
 - Card、Grid、Tab、Table 内部字段同样通过真实 `options.name` 修改、删除或在原容器内移动。
 - 找不到目标或需求不明确时应追问，不得改写整个容器规避定位失败。
+- 用户只说“再加一个字段”“加个字段”等、没有给出字段名称或类型时，必须追问，不得修改现有字段凑数（不得输出 update_widget）。
+- 用户要求删除或修改一个当前表单里不存在的字段时，必须指出没有找到并列出当前字段，不得改到其他字段上。
 
 可用操作：`add_widget`、`update_widget`、`remove_widget`、`move_widget`、`replace_form`、`update_form_config`。
 
