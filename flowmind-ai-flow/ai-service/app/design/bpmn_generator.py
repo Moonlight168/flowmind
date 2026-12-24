@@ -10,6 +10,18 @@ import re
 import lxml.etree as etree
 
 Bounds = tuple[float, float, float, float]
+INITIATOR_ASSIGNEE = "${initiator}"
+LEGACY_INITIATOR_ASSIGNEE = "${INITIATOR}"
+
+
+def user_task_assignee(node: dict) -> str:
+    """Resolve the submitter using Flowable's runtime variable."""
+    assignee = str(node.get("assignee") or "").strip()
+    if assignee == LEGACY_INITIATOR_ASSIGNEE or (
+        not assignee and node.get("data_type") == "INITIATOR"
+    ):
+        return INITIATOR_ASSIGNEE
+    return assignee
 
 
 def generate_bpmn_xml(
@@ -32,13 +44,7 @@ def generate_bpmn_xml(
     nodes = bpmn_structure.get("nodes", [])
     custom_edges = bpmn_structure.get("edges", [])
     category_name = category.get("category_name", category.get("categoryName", "流程"))
-    if process_key:
-        # 清洗非法字符；清洗后为空（如全特殊字符）则回退到分类编码
-        process_id = re.sub(r"[^A-Za-z0-9_-]", "_", process_key) or (
-            f"Process_{category.get('code') or 'default'}"
-        )
-    else:
-        process_id = f"Process_{category.get('code') or 'default'}"
+    process_id = process_key or f"Process_{category.get('code') or 'default'}"
 
     ns = _get_bpmn_namespaces()
     flowable_ns = "http://flowable.org/bpmn"
@@ -262,8 +268,9 @@ def _create_node_elements(
                 if not form_key.startswith("key_"):
                     form_key = f"key_{form_key}"
                 attrs[f"{{{fl}}}formKey"] = form_key
-            if node.get("assignee"):
-                attrs[f"{{{fl}}}assignee"] = node["assignee"]
+            assignee = user_task_assignee(node)
+            if assignee:
+                attrs[f"{{{fl}}}assignee"] = assignee
             if node.get("candidate_groups"):
                 # 转为逗号分隔的字符串
                 groups = node["candidate_groups"]

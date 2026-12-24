@@ -217,7 +217,7 @@ def test_flow_design_full_chain(chain, monkeypatch):
         "flow_design",
         "设计一个请假审批流程",
         thread_id="test-flow-1",
-        current_form_data={"modelName": "请假审批", "code": "leave"},
+        current_form_data={"modelName": "请假审批", "code": "leave", "modelKey": "leave_qa"},
         mode="design",
     )
     assert result["intent"] == "success"
@@ -226,9 +226,26 @@ def test_flow_design_full_chain(chain, monkeypatch):
     assert len(form_data["nodes"]) == 3
     assert form_data["modelName"] == "请假审批"  # 前端基本信息保留
     assert "bpmn2:process" in form_data["bpmn_xml"]
-    # DI 图不应残留重映射前的 startEvent/endEvent shape
-    assert 'bpmnElement="startEvent"' not in form_data["bpmn_xml"]
-    assert 'bpmnElement="endEvent"' not in form_data["bpmn_xml"]
+    xml = etree.fromstring(form_data["bpmn_xml"].encode())
+    assert xml.find(".//{*}startEvent").get("id") == "startEvent"
+    assert xml.find(".//{*}endEvent").get("id") == "endEvent"
+    shapes = {shape.get("bpmnElement") for shape in xml.findall(".//{*}BPMNShape")}
+    assert shapes == {"startEvent", "node_approve", "endEvent"}
+
+
+def test_missing_approver_returns_actionable_clarification(chain, monkeypatch) -> None:
+    missing = deepcopy(_FLOW_RESULT)
+    missing["operations"][0]["nodes"][1].pop("candidate_groups")
+    _mock_llm(monkeypatch, [missing])
+    events = list(stream_design_workflow(
+        "flow_design", "设计请假审批流程", "needs-approver",
+        current_form_data={}, mode="design",
+    ))
+    result = events[-1]
+    assert result["status"] == "needs_input"
+    assert result["target"] == "node_approve"
+    assert "由谁审批" in result["message"]
+    assert result["choices"] == ["由流程发起人审批", "由部门经理角色审批"]
 
 
 def test_model_failure_returns_safe_error(

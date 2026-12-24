@@ -33,7 +33,9 @@ _MANAGED_FLOW_ELEMENTS = {
 }
 
 
-def preserve_bpmn_metadata(original_xml: str, generated_xml: str) -> str:
+def preserve_bpmn_metadata(
+    original_xml: str, generated_xml: str, *, keep_process_id: bool = True
+) -> str:
     """Merge unmanaged elements, attributes and existing diagram positions.
 
     The generated document remains authoritative for the flat graph fields that
@@ -53,6 +55,17 @@ def preserve_bpmn_metadata(original_xml: str, generated_xml: str) -> str:
     _merge_process_elements(original_process, generated_process)
     _copy_definition_extensions(original, generated)
     _preserve_existing_diagram(original, generated)
+    original_id = original_process.get("id")
+    generated_id = generated_process.get("id")
+    if keep_process_id and original_id and original_id != generated_id:
+        generated_process.set("id", original_id)
+        for element in generated.iter():
+            if element.get("bpmnElement") == generated_id:
+                element.set("bpmnElement", original_id)
+    elif original_id and generated_id and original_id != generated_id:
+        for element in generated.iter():
+            if element.get("processRef") == original_id:
+                element.set("processRef", generated_id)
     return etree.tostring(
         generated, encoding="utf-8", xml_declaration=True, pretty_print=True
     ).decode("utf-8")

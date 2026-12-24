@@ -2,7 +2,11 @@
 FlowMind 智能流程设计服务 - 校验器单元测试
 """
 
+import pytest
+from lxml import etree
+
 from app.design.validators import (
+    BPMNXMLValidator,
     CategoryValidator,
     EdgeValidator,
     FormFieldValidator,
@@ -11,6 +15,39 @@ from app.design.validators import (
     ValidatorContext,
     ValidatorPipeline,
 )
+
+
+@pytest.mark.parametrize("assignee", [None, "${INITIATOR}", "${initiator}"])
+def test_bpmn_artifact_uses_model_key_and_flowable_initiator(assignee: str | None) -> None:
+    output = {
+        "code": "hr",
+        "nodes": [
+            {"id": "start", "type": "START_EVENT", "name": "提交请假申请", "form_key": "1"},
+            {
+                "id": "approve", "type": "USER_TASK", "name": "审批",
+                "data_type": "INITIATOR", "assignee": assignee,
+            },
+            {"id": "end", "type": "END_EVENT", "name": "结束"},
+        ],
+        "edges": [
+            {"source": "start", "target": "approve"},
+            {"source": "approve", "target": "end"},
+        ],
+    }
+    baseline = _ctx(current_form_data={"modelKey": "current_leave"})
+    assert NodeValidator().validate(output, baseline).is_valid
+    assert BPMNXMLValidator().validate(output, baseline).is_valid
+    first_xml = output["bpmn_xml"]
+    updated = _ctx(current_form_data={"bpmnXml": first_xml, "modelKey": "target_leave"})
+    assert BPMNXMLValidator().validate(output, updated).is_valid
+    root = etree.fromstring(output["bpmn_xml"].encode())
+    assert root.find(".//{*}process").get("id") == "target_leave"
+    assert root.find(".//{*}BPMNPlane").get("bpmnElement") == "target_leave"
+    start = root.find(".//{*}startEvent")
+    assert (start.get("id"), start.get("name")) == ("start", "提交请假申请")
+    assert any(flow.get("sourceRef") == "start" for flow in root.findall(".//{*}sequenceFlow"))
+    task = root.find(".//{*}userTask")
+    assert task.get("{http://flowable.org/bpmn}assignee") == "${initiator}"
 
 
 def _ctx(

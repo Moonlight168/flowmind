@@ -67,12 +67,15 @@ def review_node(state: AppState) -> AppState:
 
     # 兜底：模型没给建议名时仍按追问处理，避免校验失败重试到死循环。
     ask = _design_clarification(result.errors, context)
+    if not ask:
+        ask = _ask_for_approver(result.errors, design_output, context)
     if ask:
         state["intent"] = "clarification"
         design_output["message"] = ask
         design_output["kind"] = "clarification"
         design_output["review"] = {"passed": True, "errors": [], "suggestions": []}
         state["design_output"] = design_output
+        state.setdefault("messages", []).append(AIMessage(content=ask))
         logger.info("[review] 依赖数据不可用，转为向用户追问")
         return state
 
@@ -371,3 +374,23 @@ def _design_clarification(
             )
 
     return None
+
+
+def _ask_for_approver(
+    errors: list[ValidationError], output: dict, context: ValidatorContext
+) -> str | None:
+    """Turn a missing assignee into a business question with usable choices."""
+    missing = next((err for err in errors if err.rule_id == "NODE_N004"), None)
+    if missing is None:
+        return None
+    node = next(
+        (node for node in output.get("nodes") or [] if node.get("id") == missing.element_id),
+        {},
+    )
+    name = node.get("name") or "这个审批节点"
+    roles = dict.fromkeys(
+        role["roleName"] for role in context.available_roles if role.get("roleName")
+    )
+    output["target"] = missing.element_id
+    output["choices"] = ["由流程发起人审批", *(f"由{name}角色审批" for name in list(roles)[:5])]
+    return f"「{name}」这一步由谁审批？可以填写审批人姓名，或选择下面的选项。"

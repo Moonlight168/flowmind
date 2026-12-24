@@ -42,9 +42,11 @@ import com.ruoyi.system.api.domain.SysDept;
 import com.ruoyi.system.api.domain.SysRole;
 import com.ruoyi.system.api.domain.SysUser;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.flowable.bpmn.constants.BpmnXMLConstants;
 import org.flowable.bpmn.model.Process;
 import org.flowable.bpmn.model.*;
+import org.flowable.common.engine.api.FlowableException;
 import org.flowable.engine.history.HistoricActivityInstance;
 import org.flowable.engine.history.HistoricActivityInstanceQuery;
 import org.flowable.engine.history.HistoricProcessInstance;
@@ -74,6 +76,7 @@ import java.util.stream.Collectors;
  */
 @RequiredArgsConstructor
 @Service
+@Slf4j
 public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProcessService {
 
     private final IWfTaskService wfTaskService;
@@ -752,22 +755,33 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
         if (procDef == null || procDef.isSuspended()) {
             throw new ServiceException("流程版本不可发起，请从工作台选择可用版本");
         }
-        StartEvent start = ModelUtils.getStartEvent(repositoryService.getBpmnModel(procDef.getId()));
+        BpmnModel model = repositoryService.getBpmnModel(procDef.getId());
+        StartEvent start = ModelUtils.getStartEvent(model);
         if (start != null) {
             workflowForms.validate(procDef.getDeploymentId(), start.getId(), start.getFormKey(), variables);
         }
         // 设置流程发起人Id到流程中
         String userIdStr = TaskUtils.getUserId();
-        identityService.setAuthenticatedUserId(userIdStr);
-        variables.put(BpmnXMLConstants.ATTRIBUTE_EVENT_START_INITIATOR, userIdStr);
+        variables.put(TaskConstants.PROCESS_INITIATOR, userIdStr);
+        String legacyExpression = "${" + TaskConstants.LEGACY_PROCESS_INITIATOR + "}";
+        if (model.getMainProcess().findFlowElementsOfType(UserTask.class, true).stream()
+            .anyMatch(task -> legacyExpression.equals(StrUtil.trim(task.getAssignee())))) {
+            variables.put(TaskConstants.LEGACY_PROCESS_INITIATOR, userIdStr);
+        }
         // 设置流程状态为进行中
         variables.put(ProcessConstants.PROCESS_STATUS_KEY, ProcessStatus.RUNNING.getStatus());
-        // 发起流程实例
-        ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDef.getId(), variables);
-        // 第一个用户任务为发起人，则自动完成任务
-        wfTaskService.startFirstTask(processInstance, variables);
-        wfDraftService.deleteCurrentUserDraft(procDef.getId());
-        return processInstance.getId();
+        identityService.setAuthenticatedUserId(userIdStr);
+        try {
+            ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDef.getId(), variables);
+            wfTaskService.startFirstTask(processInstance, start, variables);
+            wfDraftService.deleteCurrentUserDraft(procDef.getId());
+            return processInstance.getId();
+        } catch (FlowableException e) {
+            log.warn("流程发起失败，流程定义 ID：{}", procDef.getId(), e);
+            throw new ServiceException("该流程暂时无法发起，请联系管理员检查流程配置");
+        } finally {
+            identityService.setAuthenticatedUserId(null);
+        }
     }
 
 

@@ -152,10 +152,9 @@ const submit = async () => {
     proxy.$tab.closePage();
     proxy.$router.back();
   } catch (error) {
-    // vform 校验失败时 reject 的是字符串（表单会自己标红），无需再弹提示；
-    // 其余情况（接口失败等）必须让用户看到，否则会以为提交成功了
+    // 字段校验提示由表单展示，提交错误由请求层展示。
     if (typeof error !== 'string') {
-      ElMessage.error('提交失败，请稍后重试');
+      console.warn('流程提交失败', error);
     }
   } finally {
     submitting.value = false

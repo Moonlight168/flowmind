@@ -375,7 +375,9 @@ def _node_config_summary(node: dict[str, Any]) -> str:
     """以短摘要展示节点配置，避免把完整 JSON 堆进预览。"""
     label = str(node.get("name") or node.get("id") or "新节点")
     parts: list[str] = []
-    if node.get("form_key"):
+    if str(node.get("form_key") or "").startswith("__pending_form_"):
+        parts.append("保存时绑定表单")
+    elif node.get("form_key"):
         parts.append("已绑定表单")
     if node.get("assignee"):
         parts.append("审批人")

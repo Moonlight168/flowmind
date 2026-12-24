@@ -217,7 +217,7 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         repositoryService.saveModel(model);
         if (StrUtil.isNotBlank(modelBo.getBpmnXml())) {
             com.ruoyi.common.security.auth.AuthUtil.checkPermi("workflow:model:save");
-            prepareDesign(modelBo);
+            prepareDesign(modelBo, model.getKey());
             saveEditorSource(model.getId(), modelBo.getBpmnXml());
         }
     }
@@ -246,7 +246,7 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         if (ObjectUtil.isNull(model)) {
             throw new RuntimeException("流程模型不存在！");
         }
-        BpmnModel bpmnModel = prepareDesign(modelBo);
+        BpmnModel bpmnModel = prepareDesign(modelBo, model.getKey());
         String processName = bpmnModel.getMainProcess().getName();
         String category = designDependencies.category(modelBo.getAiDependencies(), model.getCategory());
         Model newModel;
@@ -269,11 +269,8 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         saveEditorSource(newModel.getId(), modelBo.getBpmnXml());
     }
 
-    private BpmnModel prepareDesign(WfModelBo modelBo) {
-        BpmnModel bpmnModel = ModelUtils.getBpmnModel(modelBo.getBpmnXml());
-        if (bpmnModel == null || bpmnModel.getMainProcess() == null) {
-            throw new ServiceException("获取模型设计失败");
-        }
+    private BpmnModel prepareDesign(WfModelBo modelBo, String modelKey) {
+        BpmnModel bpmnModel = readModelDesign(modelBo.getBpmnXml(), modelKey);
         if (designDependencies.bindForms(bpmnModel, modelBo.getAiDependencies())) {
             modelBo.setBpmnXml(ModelUtils.getBpmnXmlStr(bpmnModel));
         }
@@ -282,6 +279,17 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
             throw new ServiceException("请为开始节点配置流程表单");
         }
         return bpmnModel;
+    }
+
+    private BpmnModel readModelDesign(String xml, String modelKey) {
+        BpmnModel model = ModelUtils.getBpmnModel(xml);
+        if (model == null || model.getMainProcess() == null || model.getProcesses().size() != 1) {
+            throw new ServiceException("流程图必须包含一个流程");
+        }
+        if (!StrUtil.equals(modelKey, model.getMainProcess().getId())) {
+            throw new ServiceException("流程图标识与当前模型不一致，请在设计器中修正后保存");
+        }
+        return model;
     }
 
     private void saveEditorSource(String modelId, String xml) {
@@ -357,7 +365,7 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
             throw new RuntimeException("请先设计流程图！");
         }
         String bpmnXml = StringUtils.toEncodedString(bpmnBytes, StandardCharsets.UTF_8);
-        BpmnModel bpmnModel = ModelUtils.getBpmnModel(bpmnXml);
+        BpmnModel bpmnModel = readModelDesign(bpmnXml, model.getKey());
         String processName = model.getName() + ProcessConstants.SUFFIX;
         // 部署流程
         Deployment deployment = repositoryService.createDeployment()

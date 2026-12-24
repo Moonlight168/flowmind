@@ -131,8 +131,8 @@
       class="fm-bpmn-dialog"
       append-to-body
       fullscreen
+      destroy-on-close
       :before-close="beforeCloseDesigner"
-      @opened="openDemoChat"
       @closed="demoSession = null"
     >
       <div :class="['ai-designer-wrap', { 'ai-designer-wrap--with-panel': aiDesignVisible }]">
@@ -142,12 +142,13 @@
           v-loading="designerLoading"
           :designer-form="designerForm.form"
           :bpmn-xml="designerPreviewData?.bpmn_xml || bpmnXml"
-          :show-save="!demoSession"
+          :show-save="!demoSession && designerReady"
           @save="onSaveDesigner"
+          @diagram-loaded="onDesignerLoaded"
           @import-error="onAiImportError"
         >
           <template #custom-buttons>
-            <el-button :size="'default'" :type="'primary'" icon="MagicStick" @click="handleAiDesign">AI 设计</el-button>
+            <el-button :size="'default'" :type="'primary'" icon="MagicStick" :disabled="!designerReady" @click="handleAiDesign">AI 设计</el-button>
           </template>
         </ProcessDesigner>
         <div v-if="aiDesigning" class="ai-design-mask">
@@ -237,7 +238,9 @@ const categoryOptions = ref([]);
 const stagedDesign = ref();
 let basicSaveId;
 let designerSaveId;
+let designerRequest = 0;
 const designerLoading = ref(true);
+const designerReady = ref(false);
 const formSaving = ref(false);
 const bpmnXml = ref('');
 const persistedBpmnXml = ref('');
@@ -403,17 +406,21 @@ const handleProcessView = async (row) => {
 }
 /** 设计按钮操作 */
 const handleDesigner = async (row) => {
+  const request = ++designerRequest;
+  const res = await getBpmnXml(row.modelId);
+  if (request !== designerRequest) return;
   stagedDesign.value = undefined;
   designerSaveId = undefined;
   skipDesignerCloseConfirm.value = false;
+  designerPreviewData.value = null;
+  designerReady.value = false;
   reloadIndex.value++;
   designerForm.modelId = row.modelId;
   // 设置设计器表单信息
   designerForm.form.processName = row.modelName || '';
   designerForm.form.processKey = row.modelKey || '';
-  const res = await getBpmnXml(row.modelId);
   bpmnXml.value = res.data || '';
-  persistedBpmnXml.value = bpmnXml.value;
+  persistedBpmnXml.value = '';
   designerFlowInfo.value = {
     modelId: row.modelId,
     modelName: row.modelName,
@@ -574,6 +581,19 @@ const normalizeFlowXml = (xml) => String(xml || '')
   .replace(/>\s+</g, '><')
   .trim();
 
+const onDesignerLoaded = async () => {
+  if (designerReady.value) return;
+  const editor = modelDesignerRef.value;
+  const initialXml = await editor?.getCurrentXml();
+  if (editor !== modelDesignerRef.value || !initialXml) return;
+  persistedBpmnXml.value = initialXml;
+  designerReady.value = true;
+  if (demoSession.value) {
+    initialPrompt.value = FLOW_DEMO_PROMPT;
+    await handleAiDesign();
+  }
+};
+
 const beforeCloseDesigner = async (done) => {
   if (skipDesignerCloseConfirm.value) {
     skipDesignerCloseConfirm.value = false;
@@ -585,7 +605,7 @@ const beforeCloseDesigner = async (done) => {
     done();
   };
   const current = await modelDesignerRef.value?.getCurrentXml?.();
-  if (!current || normalizeFlowXml(current) === normalizeFlowXml(persistedBpmnXml.value)) {
+  if (!designerReady.value || !current || normalizeFlowXml(current) === normalizeFlowXml(persistedBpmnXml.value)) {
     await closeAndClearSession();
     return;
   }
@@ -655,13 +675,6 @@ const handleAiDesign = async () => {
   aiDesignVisible.value = true;
 };
 
-const openDemoChat = async () => {
-  if (!demoSession.value) return;
-  persistedBpmnXml.value = await modelDesignerRef.value?.getCurrentXml() || '';
-  initialPrompt.value = FLOW_DEMO_PROMPT;
-  await handleAiDesign();
-};
-
 /** 可视化设计 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFill = (data) => {
   if (!data) return;
@@ -676,10 +689,6 @@ const handleAiFill = (data) => {
   const flowName = data.flow_name || data.flowName;
   if (flowName) {
     designerForm.form.processName = flowName;
-  }
-  const flowKey = data.flow_key || data.flowKey;
-  if (flowKey) {
-    designerForm.form.processKey = flowKey;
   }
   designerPreviewData.value = null;
 };
@@ -721,6 +730,8 @@ watch(() => dialog.visible, (val) => {
 watch(() => designer.visible, (val) => {
   if (!val) {
     stagedDesign.value = undefined;
+    designerPreviewData.value = null;
+    designerReady.value = false;
     designerSaveId = undefined;
     aiDesignVisible.value = false;
     aiDesigning.value = false;
@@ -731,6 +742,7 @@ watch(() => designer.visible, (val) => {
 
 watch(() => route.fullPath, () => {
   if (!isFlowDemo(route) || designer.visible || !checkPermi(['workflow:model:designer'])) return;
+  designerRequest++;
   const { demo, ...query } = route.query;
   const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
   demoSession.value = `demo_${id}`;

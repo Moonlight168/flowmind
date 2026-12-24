@@ -72,6 +72,7 @@
 ## 用户任务运行配置
 
 - `data_type` 只能使用设计器支持的精确枚举：`USERS`（指定用户）、`ROLES`（角色）、`DEPTS`（部门）、`INITIATOR`（发起人）、`EXPRESSION`（表达式）；不得输出 `USER`、`ROLE` 或 `DEPT`。
+- 按运行时发起人办理时使用 `data_type: INITIATOR` 和 `assignee: ${initiator}`。设计时指定某个当前账号时使用该账号的用户 ID。
 - `multi_instance` 仅使用 `sequential`、`collection`、`element_variable`、`completion_condition`。
 - `task_listeners` / `execution_listeners` 每项可使用 `event`，以及 `class_name`、`delegate_expression`、`expression` 三种实现方式之一；需要注入固定参数时使用 `fields` 对象。
 - `extension_properties` 是名称到值的对象，仅用于已有约定明确的 Flowable 扩展属性。

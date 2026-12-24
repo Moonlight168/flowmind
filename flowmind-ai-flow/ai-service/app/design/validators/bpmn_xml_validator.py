@@ -34,6 +34,48 @@ def build_category(output: dict, current_form_data: dict) -> dict:
     return {"category_name": name, "code": code}
 
 
+def materialize_bpmn(output: dict, current: dict, category: dict) -> str:
+    """Use the current model key, falling back to the original process id."""
+    process_key = current.get("modelKey") or current.get("flow_key") or ""
+    generated = generate_bpmn_xml(
+        {"nodes": output.get("nodes") or [], "edges": output.get("edges") or []},
+        category,
+        process_key,
+    )
+    original = current.get("bpmnXml") or current.get("bpmn_xml")
+    if original:
+        generated = preserve_bpmn_metadata(
+            original, generated, keep_process_id=not process_key
+        )
+    return _align_boundary_nodes(generated, output.get("nodes") or [])
+
+
+def _align_boundary_nodes(xml: str, nodes: list[dict]) -> str:
+    """Keep form targets and boundary labels identical to the saved graph."""
+    document = etree.fromstring(xml.encode("utf-8"))
+    process = document.find("{*}process")
+    if process is None:
+        return xml
+    replacements: dict[str, str] = {}
+    for node_type, tag in (("START_EVENT", "startEvent"), ("END_EVENT", "endEvent")):
+        node = next((node for node in nodes if node.get("type") == node_type), None)
+        element = process.find(f"{{*}}{tag}")
+        if node is None or element is None:
+            continue
+        previous_id, next_id = element.get("id"), node.get("id")
+        if previous_id and next_id and previous_id != next_id:
+            replacements[previous_id] = next_id
+            element.set("id", next_id)
+        if node.get("name"):
+            element.set("name", node["name"])
+    for element in document.iter():
+        for attribute in ("sourceRef", "targetRef", "bpmnElement"):
+            value = element.get(attribute)
+            if value in replacements:
+                element.set(attribute, replacements[value])
+    return etree.tostring(document, encoding="utf-8", xml_declaration=True).decode()
+
+
 class BPMNXMLValidator:
     def validate(self, output: dict, context: ValidatorContext) -> ValidationResult:
         if context.design_type != "flow_design" or context.mode == "basic":
@@ -41,20 +83,7 @@ class BPMNXMLValidator:
 
         category = build_category(output, context.current_form_data)
         try:
-            bpmn_xml = generate_bpmn_xml(
-                {
-                    "nodes": output.get("nodes", []) or [],
-                    "edges": output.get("edges", []) or [],
-                },
-                category,
-            )
-            original_xml = context.current_form_data.get(
-                "bpmn_xml"
-            ) or context.current_form_data.get("bpmnXml")
-            # 全量替换仅空白首建可用，此时 original_xml 必为空；
-            # 能走到这里且存在原始 XML 的一定是增量修改，保留原流程元数据
-            if original_xml:
-                bpmn_xml = preserve_bpmn_metadata(original_xml, bpmn_xml)
+            bpmn_xml = materialize_bpmn(output, context.current_form_data, category)
             result = validate_bpmn_xml(bpmn_xml)
         except (ValueError, TypeError, KeyError, AttributeError, etree.XMLSyntaxError) as e:
             # 生成失败（如非法节点类型导致 XML 构造异常）或基线 XML 解析失败

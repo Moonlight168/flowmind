@@ -668,8 +668,7 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
      * @param variables 流程参数
      */
     @Override
-    public void startFirstTask(ProcessInstance processInstance, Map<String, Object> variables) {
-        // 若第一个用户任务为发起人，则自动完成任务
+    public void startFirstTask(ProcessInstance processInstance, StartEvent start, Map<String, Object> variables) {
         List<Task> tasks = taskService.createTaskQuery().processInstanceId(processInstance.getProcessInstanceId()).list();
         if (CollUtil.isNotEmpty(tasks)) {
             String userIdStr = (String) variables.get(TaskConstants.PROCESS_INITIATOR);
@@ -681,12 +680,21 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
                 currentNickname=loginUser.getSysUser().getNickName();
             }
             for (Task task : tasks) {
-                if (StrUtil.equals(task.getAssignee(), userIdStr)) {
+                if (StrUtil.equals(task.getAssignee(), userIdStr) && isSubmissionTask(start, task)) {
                     taskService.addComment(task.getId(), processInstance.getProcessInstanceId(), FlowComment.NORMAL.getType(), currentNickname+ "发起流程申请");
                     taskService.complete(task.getId(), variables);
                 }
             }
         }
+    }
+
+    private boolean isSubmissionTask(StartEvent start, Task task) {
+        if (start == null || StrUtil.isBlank(start.getFormKey())) {
+            return true;
+        }
+        // 已提交开始表单时，只自动完成紧随开始节点、且复用这张表单的申请任务。
+        return StrUtil.equals(start.getFormKey(), task.getFormKey())
+            && start.getOutgoingFlows().stream().anyMatch(flow -> Objects.equals(flow.getTargetRef(), task.getTaskDefinitionKey()));
     }
 
     /**

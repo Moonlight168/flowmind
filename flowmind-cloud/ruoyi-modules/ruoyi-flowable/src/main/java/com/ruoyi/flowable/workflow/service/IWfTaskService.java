@@ -2,6 +2,7 @@ package com.ruoyi.flowable.workflow.service;
 
 import com.ruoyi.flowable.workflow.domain.bo.WfTaskBo;
 import org.flowable.bpmn.model.FlowElement;
+import org.flowable.bpmn.model.StartEvent;
 import org.flowable.engine.runtime.ProcessInstance;
 
 import java.io.InputStream;
@@ -113,5 +114,5 @@ public interface IWfTaskService {
      * @param processInstance 流程实例
      * @param variables 流程参数
      */
-    void startFirstTask(ProcessInstance processInstance, Map<String, Object> variables);
+    void startFirstTask(ProcessInstance processInstance, StartEvent start, Map<String, Object> variables);
 }

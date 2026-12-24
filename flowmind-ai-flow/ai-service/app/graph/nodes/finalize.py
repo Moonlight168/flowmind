@@ -3,9 +3,8 @@
 from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
-from app.design.bpmn_generator import generate_bpmn_xml
 from app.design.change_report import build_change_report
-from app.design.validators import build_category
+from app.design.validators.bpmn_xml_validator import build_category, materialize_bpmn
 from app.design.vform3_transformer import transform_to_vform3
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
@@ -215,10 +214,7 @@ def _format_validated_artifact(state: AppState, result: dict) -> dict:
     category = build_category(result, current)
     bpmn_xml = result.get("bpmn_xml")
     if not bpmn_xml:
-        process_key = current.get("modelKey") or current.get("flow_key") or ""
-        bpmn_xml = generate_bpmn_xml(
-            {"nodes": nodes, "edges": edges}, category, process_key
-        )
+        bpmn_xml = materialize_bpmn(result, current, category)
     return {**current, "nodes": nodes, "edges": edges, "bpmn_xml": bpmn_xml}
 
 

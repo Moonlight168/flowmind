@@ -4,6 +4,7 @@ FlowMind 智能流程设计服务 - 节点级校验器
 在 JSON 层校验节点结构（flow_design 专属），生成 BPMN 之前早失败。
 """
 
+from app.design.bpmn_generator import user_task_assignee
 from app.design.validators.base import (
     ValidationError,
     ValidationResult,
@@ -110,7 +111,7 @@ class NodeValidator:
         for node in nodes:
             if (node.get("type") or "").upper() != "USER_TASK":
                 continue
-            has_assignee = bool(str(node.get("assignee") or "").strip())
+            has_assignee = bool(user_task_assignee(node))
             if not (
                 has_assignee
                 or _candidate_values(node.get("candidate_groups"))
