@@ -36,7 +36,7 @@ poetry run python -m scripts.upload_prompts
 poetry run python -m scripts.upload_prompts --dry-run
 ```
 
-上传唯一的 TypeScript 状态评估器：
+上传唯一的 TypeScript 期望评估器：
 
 ```bash
 poetry run python -m scripts.upload_evaluator
@@ -47,8 +47,9 @@ poetry run python -m scripts.upload_evaluator --dry-run
 
 ```bash
 poetry run python -m scripts.run_evaluation flow
-poetry run python -m scripts.run_evaluation flow --case-id flow-linear-leave
+poetry run python -m scripts.run_evaluation flow --case-type exception
+poetry run python -m scripts.run_evaluation flow --case-id flow-no-assignee
 poetry run python -m scripts.run_evaluation all --max-concurrency 2
 ```
 
-状态评估器只检查每一轮是否有有效输出，以及状态是否为 `ready` 或 `needs_input`。`error` 和空输出均视为失败。自托管 Langfuse 必须启动 Code Evaluator Dispatcher，才能生成 `case_pass` 分数。
+评测器按每轮 `expect` 校验状态、产物字段、回复禁用词和产物是否保持不变；`error` 和空输出均视为失败。失败时在分数 comment 中给出首个失败轮次与原因。自托管 Langfuse 必须启动 Code Evaluator Dispatcher，才能生成 `expectations_pass` / `case_pass` 分数。
