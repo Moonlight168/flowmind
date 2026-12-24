@@ -13,9 +13,11 @@
 - Card、Grid、Tab、Table 内部字段同样通过真实 `options.name` 修改、删除或在原容器内移动。
 - 找不到目标或需求不明确时应追问，不得改写整个容器规避定位失败。
 
-可用操作：`add_widget`、`update_widget`、`remove_widget`、`move_widget`、`replace_form`。
+可用操作：`add_widget`、`update_widget`、`remove_widget`、`move_widget`、`replace_form`、`update_form_config`。
 
 修改必填、标题、默认值等字段配置时，使用 `update_widget.changes.options`，例如把字段改为选填应传 `{"options":{"required":false}}`。只提供本轮需要修改的键。
+
+修改表单设置（模型名、引用名、标签宽度/位置/对齐、组件大小、验证规则名、全局函数、全局 CSS）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 不支持 AI 生成，用户要求时说明需在设计器手动设置。
 
 ## VForm3 约束
 
@@ -24,6 +26,7 @@
 - radio、checkbox、select、cascader 必须提供非空 `optionItems`。
 - 字段名使用小写字母开头的英文、数字和下划线组合，并在整份表单中唯一。
 - 只使用系统支持的 VForm3 组件和既有结构；不得编造组件属性。
+- 组件 options 只能填写下方「AI 可填属性清单」列出的键；高级属性、事件属性、自定义 CSS 样式、自定义校验脚本不支持 AI 生成，用户要求这些属性时说明需在设计器手动设置，不要输出这些键。
 - 校验反馈要求修复时，只修复失败字段，不得顺带重写其他组件。
 
 ## 表单名
@@ -31,6 +34,6 @@
 - 「当前表单」里的 `formName` 为空，或用户要求改名时，在顶层输出 `form_name`，用 2-20 字概括用途，如"请假申请单"。
 - `formName` 已有值且用户没要求改名时，不要输出 `form_name`。
 - 全量生成表单时，除组件类型外应尽量补齐字段 name、label、required、defaultValue、placeholder、校验规则、选项和布局；已有表单的增量修改只改用户明确涉及的字段。
-- 字段参数必须符合当前组件能力，不得编造组件属性；无法确定业务字段含义或选项时应追问。
+- 字段参数必须符合当前组件能力，只能使用下方属性清单列出的键，不得编造组件属性；无法确定业务字段含义或选项时应追问。
 
 缺少关键业务信息时返回追问，不得猜测。

@@ -152,13 +152,19 @@ class FlowFormDraft(StrictModel):
             raise ValueError("generated form must contain at least one business field")
         for field in business_fields:
             options = field.get("options") or {}
-            if not str(options.get("name") or "").strip() or not str(
-                options.get("label") or ""
-            ).strip():
-                raise ValueError("generated form fields require options.name and options.label")
-            if field.get("type") in {"radio", "checkbox", "select", "cascader"} and not (
-                options.get("optionItems") or []
+            if (
+                not str(options.get("name") or "").strip()
+                or not str(options.get("label") or "").strip()
             ):
+                raise ValueError(
+                    "generated form fields require options.name and options.label"
+                )
+            if field.get("type") in {
+                "radio",
+                "checkbox",
+                "select",
+                "cascader",
+            } and not (options.get("optionItems") or []):
                 raise ValueError("choice fields require non-empty options.optionItems")
         return self
 
@@ -173,6 +179,13 @@ class ReplaceFormOperation(StrictModel):
     form_name: str
     widgetList: list[FormWidget]  # noqa: N815
     formConfig: dict[str, Any] | None = None  # noqa: N815
+
+
+class UpdateFormConfigOperation(StrictModel):
+    """修改表单设置（基本属性 / 全局函数 / 全局 CSS）。"""
+
+    op: Literal["update_form_config"]
+    changes: dict[str, Any]
 
 
 class AddFormWidgetOperation(StrictModel):
@@ -200,6 +213,7 @@ class MoveFormWidgetOperation(StrictModel):
 
 FormOperation = Annotated[
     ReplaceFormOperation
+    | UpdateFormConfigOperation
     | AddFormWidgetOperation
     | UpdateFormWidgetOperation
     | RemoveFormWidgetOperation

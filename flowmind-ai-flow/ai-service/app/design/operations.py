@@ -7,7 +7,7 @@ import json
 from copy import deepcopy
 from typing import Any
 
-from app.design.widget_tree import iter_child_lists
+from app.design.form.widget_tree import iter_child_lists
 
 _DATA_TYPE_ALIASES = {
     "ROLE": "ROLES",
@@ -280,6 +280,11 @@ def _apply_form_operation(result: dict[str, Any], operation: dict[str, Any]) -> 
         result["formConfig"] = deepcopy(operation.get("formConfig") or {})
         if operation.get("form_name"):
             result["form_name"] = operation["form_name"]
+        return
+    if op == "update_form_config":
+        result.setdefault("formConfig", {}).update(
+            deepcopy(operation.get("changes") or {})
+        )
         return
     if op == "add_widget":
         _add_form_widget(result, operation)

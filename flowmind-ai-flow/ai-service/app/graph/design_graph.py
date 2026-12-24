@@ -37,7 +37,7 @@ from app.infra.observability import (
     observe_workflow,
     record_observation_output,
 )
-from app.integrations.backend import request_cache
+from app.integrations import request_cache
 from app.prompts import prompt_release
 
 LOCK_TTL_SECONDS = 600

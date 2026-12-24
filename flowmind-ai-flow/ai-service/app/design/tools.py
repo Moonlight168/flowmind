@@ -8,7 +8,7 @@ FlowMind 智能流程设计服务 - 检索工具
 from langchain_core.tools import tool
 
 from app.core.auth_context import get_auth_token
-from app.integrations.backend import (
+from app.integrations import (
     CategoryClient,
     FlowModelClient,
     FormClient,

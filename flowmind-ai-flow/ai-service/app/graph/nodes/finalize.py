@@ -4,8 +4,8 @@ from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
 from app.design.change_report import build_change_report
-from app.design.validators.bpmn_xml_validator import build_category, materialize_bpmn
-from app.design.vform3_transformer import transform_to_vform3
+from app.design.form.vform3_transformer import transform_to_vform3
+from app.design.validators.flow.bpmn_xml import build_category, materialize_bpmn
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
@@ -62,7 +62,8 @@ def finalize_node(state: AppState) -> AppState:
                 "status": "ready",
                 "intent": "success",
                 "form_data": form_data,
-                "message": _success_message(design_type, mode, form_data, summary),
+                "message": _success_message(design_type, mode, form_data, summary)
+                + _manual_hint_text(review),
                 "operations": operations,
                 "operation_count": design_output.get("operation_count", 0),
                 "validation": review,
@@ -230,6 +231,18 @@ _SUMMARY_ENTITIES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("form_design", "design"): ("表单", ("form_name", "formName")),
     ("flow_design", "design"): ("流程", ("flow_name", "modelName")),
 }
+
+
+def _manual_hint_text(review: dict) -> str:
+    """把 AI 不支持生成的属性转成可操作的手动设置提示。"""
+    hints = review.get("manual_hints") or []
+    if not hints:
+        return ""
+    lines = [
+        f"- {hint.get('field') or '组件'} 的 {hint.get('prop')}：请在「{hint.get('where')}」手动设置"
+        for hint in hints
+    ]
+    return "\n\n以下属性不支持 AI 生成，请在设计器中手动设置：\n" + "\n".join(lines)
 
 
 def _success_message(design_type: str, mode: str, form_data: dict, summary: str) -> str:

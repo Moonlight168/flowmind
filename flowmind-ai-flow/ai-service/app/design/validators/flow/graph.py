@@ -1,0 +1,499 @@
+"""
+FlowMind 智能流程设计服务 - 流程图校验器
+
+在 JSON 层校验节点与连线结构（flow_design 设计模式专属），生成 BPMN 之前早失败。
+合并原 NodeValidator 与 EdgeValidator：节点规则 NODE_N*，连线规则 EDGE_E*。
+"""
+
+import json
+import re
+from collections import deque
+
+from app.design.bpmn.generator import user_task_assignee
+from app.design.catalog.flow_nodes import GATEWAY_TYPES, NODE_TYPES
+from app.design.catalog.flow_schema import validate_edge_fields, validate_node_fields
+from app.design.validators.base import (
+    ValidationError,
+    ValidationResult,
+    ValidationSeverity,
+    ValidatorContext,
+)
+
+ALLOWED_NODE_TYPES = set(NODE_TYPES)
+VIRTUAL_START = "start"
+VIRTUAL_END = "end"
+_CONDITION_FIELD_RE = re.compile(r"\$\{\s*([A-Za-z_][\w.]*)")
+
+
+class FlowGraphValidator:
+    """校验 nodes / edges 的结构、办理人、表单引用、网关分支与连通性。"""
+
+    def validate(self, output: dict, context: ValidatorContext) -> ValidationResult:
+        nodes = output.get("nodes", []) or []
+        if not nodes:
+            return ValidationResult.from_errors(
+                [ValidationError("NODE_N001", "nodes 数组为空")]
+            )
+        errors: list[ValidationError] = []
+        warnings: list[ValidationError] = []
+        self._validate_nodes(output, context, errors, warnings)
+        self._validate_edges(
+            nodes, output.get("edges", []) or [], context, errors, warnings
+        )
+        return ValidationResult.from_errors(errors + warnings)
+
+    def _validate_nodes(
+        self,
+        output: dict,
+        context: ValidatorContext,
+        errors: list[ValidationError],
+        warnings: list[ValidationError],
+    ) -> None:
+        nodes = output.get("nodes") or []
+        edges = output.get("edges") or []
+        seen_ids: set[str] = set()
+        for node in nodes:
+            self._check_node_basic(node, context, seen_ids, errors, warnings)
+            self._check_node_assignee(node, errors)
+        self._check_forms_available(context, errors)
+        for node in nodes:
+            self._check_node_form(node, context, errors)
+            self._check_gateway(node, edges, errors)
+
+    def _check_node_basic(
+        self,
+        node: dict,
+        context: ValidatorContext,
+        seen_ids: set[str],
+        errors: list[ValidationError],
+        warnings: list[ValidationError],
+    ) -> None:
+        node_id = node.get("id")
+        name = node.get("name", "")
+        if not node.get("type") or not name:
+            errors.append(
+                ValidationError(
+                    "NODE_N002",
+                    f"节点缺少 type 或 name: {node_id or '<无id>'}",
+                    element_id=node_id,
+                )
+            )
+        unknown_fields = validate_node_fields(node)
+        if unknown_fields:
+            errors.append(
+                ValidationError(
+                    "NODE_N011",
+                    f"节点 '{name or node_id}' 包含不支持的字段: {unknown_fields}",
+                    element_id=node_id,
+                )
+            )
+        self._check_candidate_groups(node, context, errors)
+        if node_id:
+            if node_id in seen_ids:
+                errors.append(
+                    ValidationError(
+                        "NODE_N003", f"节点 id 重复: '{node_id}'", element_id=node_id
+                    )
+                )
+            seen_ids.add(node_id)
+        node_type = (node.get("type") or "").upper()
+        if node_type and node_type not in ALLOWED_NODE_TYPES:
+            errors.append(
+                ValidationError(
+                    "NODE_N007",
+                    f"节点类型不在白名单内: '{node.get('type')}'",
+                    element_id=node_id,
+                )
+            )
+        if not name or not name.strip() or len(name) > 50:
+            warnings.append(
+                ValidationError(
+                    "NODE_N008",
+                    f"节点名称长度应为 1-50 且非空白: '{name}'",
+                    severity=ValidationSeverity.WARNING,
+                    element_id=node_id,
+                )
+            )
+
+    def _check_candidate_groups(
+        self, node: dict, context: ValidatorContext, errors: list[ValidationError]
+    ) -> None:
+        candidate_groups = _candidate_values(node.get("candidate_groups"))
+        if not candidate_groups or not context.roles_lookup_complete:
+            return
+        available_role_keys = {
+            f"ROLE{role.get('roleId')}"
+            for role in context.available_roles
+            if role.get("roleId") is not None
+        }
+        missing_groups = sorted(set(candidate_groups) - available_role_keys)
+        if missing_groups:
+            errors.append(
+                ValidationError(
+                    "NODE_N009",
+                    f"节点 '{node.get('name')}' 引用了不存在的角色: {missing_groups}",
+                    element_id=node.get("id"),
+                )
+            )
+
+    def _check_node_assignee(self, node: dict, errors: list[ValidationError]) -> None:
+        if (node.get("type") or "").upper() != "USER_TASK":
+            return
+        has_assignee = bool(user_task_assignee(node))
+        if (
+            has_assignee
+            or _candidate_values(node.get("candidate_groups"))
+            or _candidate_values(node.get("candidate_users"))
+        ):
+            return
+        errors.append(
+            ValidationError(
+                "NODE_N004",
+                f"审批节点 '{node.get('name')}' 缺少办理人，请指定审批人、候选用户或候选角色",
+                element_id=node.get("id"),
+            )
+        )
+
+    def _check_forms_available(
+        self, context: ValidatorContext, errors: list[ValidationError]
+    ) -> None:
+        if (
+            context.design_type == "flow_design"
+            and context.mode == "design"
+            and context.forms_lookup_complete
+            and not context.available_forms
+        ):
+            errors.append(
+                ValidationError(
+                    "NODE_N010",
+                    "当前系统还没有表单，请先创建表单后再生成流程",
+                )
+            )
+
+    def _check_node_form(
+        self, node: dict, context: ValidatorContext, errors: list[ValidationError]
+    ) -> None:
+        form_key = node.get("form_key", "")
+        is_start = (node.get("type") or "").upper() == "START_EVENT"
+        if is_start and not form_key:
+            errors.append(
+                ValidationError(
+                    "NODE_N005",
+                    "开始节点缺少 form_key，请调用 search_forms 选择表单",
+                    element_id=node.get("id"),
+                )
+            )
+        elif (
+            form_key
+            and context.forms_lookup_complete
+            and not _form_key_exists(form_key, context.available_forms)
+        ):
+            errors.append(
+                ValidationError(
+                    "NODE_N005",
+                    f"节点 '{node.get('name')}' 的 form_key '{form_key}' 不在可用表单列表中",
+                    element_id=node.get("id"),
+                )
+            )
+
+    def _check_gateway(
+        self, node: dict, edges: list[dict], errors: list[ValidationError]
+    ) -> None:
+        if (node.get("type") or "").upper() not in GATEWAY_TYPES:
+            return
+        out_count = sum(1 for edge in edges if edge.get("source") == node.get("id"))
+        in_count = sum(1 for edge in edges if edge.get("target") == node.get("id"))
+        is_split = out_count >= 2
+        is_merge = in_count >= 2 and out_count == 1
+        if not (is_split or is_merge):
+            errors.append(
+                ValidationError(
+                    "NODE_N006",
+                    f"网关 '{node.get('name')}' 不是有效分支或汇聚"
+                    f"（入边 {in_count} 条，出边 {out_count} 条）",
+                    element_id=node.get("id"),
+                )
+            )
+
+    def _validate_edges(
+        self,
+        nodes: list[dict],
+        edges: list[dict],
+        context: ValidatorContext,
+        errors: list[ValidationError],
+        warnings: list[ValidationError],
+    ) -> None:
+        if not edges:
+            return
+        node_ids = {node.get("id") for node in nodes if node.get("id")}
+        node_by_id = {node.get("id"): node for node in nodes if node.get("id")}
+        valid_refs = node_ids | {VIRTUAL_START, VIRTUAL_END}
+        gateway_ids = {
+            node.get("id")
+            for node in nodes
+            if (node.get("type") or "").upper() in GATEWAY_TYPES
+        }
+        defaults_by_gateway: dict[str, int] = {}
+        for edge in edges:
+            self._check_edge_refs(edge, valid_refs, errors)
+            self._check_edge_fields(edge, errors)
+            self._check_gateway_edge(
+                edge, gateway_ids, node_by_id, defaults_by_gateway, errors
+            )
+        for gateway_id, count in defaults_by_gateway.items():
+            if count > 1:
+                errors.append(
+                    ValidationError(
+                        "EDGE_E008",
+                        f"排他网关 '{gateway_id}' 最多只能有一条默认分支",
+                    )
+                )
+        self._check_conditions(nodes, edges, context, errors)
+        self._check_self_loops(edges, errors)
+        self._check_start_out(nodes, edges, errors)
+        self._check_reachability(nodes, edges, node_ids, warnings)
+
+    def _check_edge_refs(
+        self, edge: dict, valid_refs: set[str], errors: list[ValidationError]
+    ) -> None:
+        for field in ("source", "target"):
+            ref = edge.get(field)
+            if ref not in valid_refs:
+                errors.append(
+                    ValidationError(
+                        "EDGE_E001", f"连线 {field} 引用不存在的节点: '{ref}'"
+                    )
+                )
+
+    def _check_edge_fields(self, edge: dict, errors: list[ValidationError]) -> None:
+        unknown_fields = validate_edge_fields(edge)
+        if unknown_fields:
+            errors.append(
+                ValidationError(
+                    "EDGE_E010",
+                    f"连线 {edge.get('source')}->{edge.get('target')} 包含不支持的字段: "
+                    f"{unknown_fields}",
+                )
+            )
+
+    def _check_gateway_edge(
+        self,
+        edge: dict,
+        gateway_ids: set[str],
+        node_by_id: dict[str, dict],
+        defaults_by_gateway: dict[str, int],
+        errors: list[ValidationError],
+    ) -> None:
+        src = edge.get("source")
+        if src not in gateway_ids:
+            return
+        src_type = (node_by_id.get(src, {}).get("type") or "").upper()
+        is_default = bool(edge.get("is_default"))
+        if is_default:
+            defaults_by_gateway[src] = defaults_by_gateway.get(src, 0) + 1
+        if (
+            src_type == "EXCLUSIVE_GATEWAY"
+            and not is_default
+            and not edge.get("condition")
+        ):
+            errors.append(
+                ValidationError(
+                    "EDGE_E002", f"排他网关 '{src}' 的出边缺少 condition 表达式"
+                )
+            )
+        elif src_type == "PARALLEL_GATEWAY" and (edge.get("condition") or is_default):
+            errors.append(
+                ValidationError(
+                    "EDGE_E003",
+                    f"并行网关 '{src}' 的出边不能有 condition（语义冲突）",
+                )
+            )
+
+    def _check_conditions(
+        self,
+        nodes: list[dict],
+        edges: list[dict],
+        context: ValidatorContext,
+        errors: list[ValidationError],
+    ) -> None:
+        if not context.forms_lookup_complete:
+            return
+        form_fields = _available_form_fields(
+            _bound_forms(nodes, context.available_forms)
+        )
+        for edge in edges:
+            condition = edge.get("condition")
+            if isinstance(condition, dict):
+                if condition.get("field") not in form_fields:
+                    errors.append(
+                        ValidationError(
+                            "EDGE_E009",
+                            f"条件字段 '{condition.get('field')}' 不存在于可用表单中",
+                        )
+                    )
+            elif isinstance(condition, str):
+                field = _first_condition_field(condition)
+                if field and field not in form_fields:
+                    errors.append(
+                        ValidationError(
+                            "EDGE_E009", f"条件字段 '{field}' 不存在于可用表单中"
+                        )
+                    )
+
+    def _check_self_loops(
+        self, edges: list[dict], errors: list[ValidationError]
+    ) -> None:
+        for edge in edges:
+            source = edge.get("source")
+            if source == edge.get("target") and source not in (
+                VIRTUAL_START,
+                VIRTUAL_END,
+            ):
+                errors.append(ValidationError("EDGE_E005", f"不允许自环: '{source}'"))
+
+    def _check_start_out(
+        self, nodes: list[dict], edges: list[dict], errors: list[ValidationError]
+    ) -> None:
+        start_ids = {
+            node.get("id")
+            for node in nodes
+            if (node.get("type") or "").upper() == "START_EVENT"
+        }
+        start_out = [
+            edge
+            for edge in edges
+            if edge.get("source") in (start_ids | {VIRTUAL_START})
+        ]
+        if len(start_out) > 1:
+            errors.append(
+                ValidationError(
+                    "EDGE_E006",
+                    f"START_EVENT 只能有 1 条出边，当前 {len(start_out)} 条",
+                )
+            )
+
+    def _check_reachability(
+        self,
+        nodes: list[dict],
+        edges: list[dict],
+        node_ids: set[str],
+        warnings: list[ValidationError],
+    ) -> None:
+        start_ids = {
+            node.get("id")
+            for node in nodes
+            if (node.get("type") or "").upper() == "START_EVENT"
+        }
+        end_ids = {
+            node.get("id")
+            for node in nodes
+            if (node.get("type") or "").upper() == "END_EVENT"
+        }
+        reachable = _reachable_from_start(edges, start_ids)
+        for node_id in node_ids:
+            if node_id not in reachable and node_id not in (start_ids | end_ids):
+                warnings.append(
+                    ValidationError(
+                        "EDGE_E004",
+                        f"节点 '{node_id}' 无法从 startEvent 到达",
+                        severity=ValidationSeverity.WARNING,
+                        element_id=node_id,
+                    )
+                )
+
+
+def _candidate_values(value: object) -> set[str]:
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, list):
+        return set()
+    return {
+        candidate.strip()
+        for candidate in value
+        if isinstance(candidate, str) and candidate.strip()
+    }
+
+
+def _form_key_exists(form_key: str, available_forms: list[dict]) -> bool:
+    """匹配后端可能返回的数字 ID、业务 key 和 Flowable key。"""
+    expected = _normalize_form_key(form_key)
+    for form in available_forms:
+        identifiers = (
+            form.get("formId"),
+            form.get("id"),
+            form.get("formKey"),
+            form.get("form_key"),
+        )
+        if any(
+            _normalize_form_key(value) == expected
+            for value in identifiers
+            if value is not None
+        ):
+            return True
+    return False
+
+
+def _normalize_form_key(value: object) -> str:
+    normalized = str(value).strip()
+    return normalized[4:] if normalized.startswith("key_") else normalized
+
+
+def _first_condition_field(condition: str) -> str | None:
+    """提取字符串条件（如 ${amount > 1000}）中引用的第一个表单字段。"""
+    match = _CONDITION_FIELD_RE.search(condition)
+    return match.group(1).split(".")[0] if match else None
+
+
+def _reachable_from_start(edges: list[dict], start_ids: set[str]) -> set[str]:
+    """从虚拟起点 'start' 及真实 START_EVENT 节点出发做 BFS。"""
+    adj: dict[str, list[str]] = {}
+    for edge in edges:
+        adj.setdefault(edge.get("source"), []).append(edge.get("target"))
+    visited: set[str] = set()
+    queue: deque[str] = deque([VIRTUAL_START, *start_ids])
+    while queue:
+        node = queue.popleft()
+        if node in visited:
+            continue
+        visited.add(node)
+        for neighbor in adj.get(node, []):
+            if neighbor not in visited:
+                queue.append(neighbor)
+    return visited
+
+
+def _available_form_fields(forms: list[dict]) -> set[str]:
+    fields: set[str] = set()
+    for form in forms or []:
+        content = form.get("content") or form
+        if isinstance(content, str):
+            try:
+                content = json.loads(content)
+            except json.JSONDecodeError:
+                continue
+        widgets = content.get("widgetList", []) if isinstance(content, dict) else []
+        for widget in _walk_widgets(widgets):
+            name = (widget.get("options") or {}).get("name")
+            if name:
+                fields.add(str(name))
+    return fields
+
+
+def _bound_forms(nodes: list[dict], forms: list[dict]) -> list[dict]:
+    keys = {node.get("form_key") for node in nodes if node.get("form_key")}
+    return [
+        form for form in forms if any(_form_key_exists(key, [form]) for key in keys)
+    ]
+
+
+def _walk_widgets(widgets: list[dict]):
+    for widget in widgets:
+        yield widget
+        yield from _walk_widgets(widget.get("widgetList") or [])
+        for column in widget.get("cols") or []:
+            yield from _walk_widgets(column.get("widgetList") or [])
+        for tab in widget.get("tabs") or []:
+            yield from _walk_widgets(tab.get("widgetList") or [])
+        for row in widget.get("rows") or []:
+            for cell in row.get("cols") or []:
+                yield from _walk_widgets(cell.get("widgetList") or [])

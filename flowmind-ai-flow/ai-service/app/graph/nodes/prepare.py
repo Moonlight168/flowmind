@@ -1,6 +1,6 @@
 """设计工作流前置处理节点。"""
 
-from app.design.bpmn_parser import enrich_flow_baseline
+from app.design.bpmn.parser import enrich_flow_baseline
 from app.design.operations import normalize_design_baseline
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState

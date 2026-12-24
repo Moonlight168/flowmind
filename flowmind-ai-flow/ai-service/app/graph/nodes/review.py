@@ -15,24 +15,18 @@ from langchain_core.messages import AIMessage, HumanMessage
 from app.config.settings import settings
 from app.core.auth_context import get_auth_token
 from app.core.exceptions import ErrorCode
+from app.design.design_specs import get_spec
 from app.design.validators import (
-    BaselineValidator,
-    BPMNXMLValidator,
-    CategoryValidator,
-    EdgeValidator,
-    FormFieldValidator,
-    NodeValidator,
     ValidationError,
     ValidationResult,
     ValidatorContext,
     ValidatorPipeline,
-    VForm3Validator,
+    resolve_category_code,
 )
-from app.design.validators.category_validator import resolve_category_code
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
-from app.integrations.backend import (
+from app.integrations import (
     CategoryClient,
     FormClient,
     RoleClient,
@@ -108,13 +102,19 @@ def review_node(state: AppState) -> AppState:
 
     if result.is_valid:
         logger.info("[review] 校验通过")
-        design_output["review"] = {"passed": True, "errors": [], "suggestions": []}
+        design_output["review"] = {
+            "passed": True,
+            "errors": [],
+            "suggestions": [],
+            "manual_hints": result.manual_hints,
+        }
     else:
         retry_count = (state.get("review_retry_count") or 0) + 1
         design_output["review"] = {
             "passed": False,
             "errors": [e.message for e in result.errors],
             "warnings": [e.message for e in result.warnings],
+            "manual_hints": result.manual_hints,
         }
         # 仅在还会触发下一次 design 重试时追加反馈；已达上限时不再留无人消费的 AIMessage
         if retry_count < settings.validation.review_max_retry_count:
@@ -183,9 +183,8 @@ def _resolve_existing_category(output: dict, context: ValidatorContext) -> None:
 
 
 def _build_context(state: AppState) -> ValidatorContext:
-    """Fetch only the authoritative data required by this validation pipeline."""
+    """Fetch only the authoritative data required by this design spec."""
     auth_token = get_auth_token()
-    # 提取用户最近一次输入（用于基线删除意图判断）
     user_input = ""
     for msg in reversed(state.get("messages", []) or []):
         if isinstance(msg, HumanMessage):
@@ -193,25 +192,11 @@ def _build_context(state: AppState) -> ValidatorContext:
             break
     design_type = state.get("design_type", "")
     mode = state.get("mode", "design")
-    available_forms = []
-    available_categories = []
-    available_roles = []
-    if design_type == "flow_design" and mode == "design":
-        available_forms = request_cache.get(
-            "backend:forms:",
-            lambda: FormClient(auth_token=auth_token).search_forms(""),
-        )
-        available_roles = request_cache.get(
-            "backend:roles:",
-            lambda: RoleClient(auth_token=auth_token).search_roles(""),
-        )
-    if design_type == "category_design" or (
-        design_type == "flow_design" and mode == "basic"
-    ):
-        available_categories = request_cache.get(
-            "backend:categories:",
-            lambda: CategoryClient(auth_token=auth_token).search_categories(),
-        )
+    spec = get_spec(design_type, mode)
+    lookups = spec.lookups if spec else frozenset()
+    available_forms = _lookup_forms(lookups, auth_token)
+    available_categories = _lookup_categories(lookups, auth_token)
+    available_roles = _lookup_roles(lookups, auth_token)
     return ValidatorContext(
         design_type=design_type,
         mode=mode,
@@ -219,30 +204,45 @@ def _build_context(state: AppState) -> ValidatorContext:
         available_forms=available_forms,
         available_categories=available_categories,
         available_roles=available_roles,
-        forms_lookup_complete=design_type == "flow_design" and mode == "design",
-        categories_lookup_complete=design_type == "category_design"
-        or (design_type == "flow_design" and mode == "basic"),
-        roles_lookup_complete=design_type == "flow_design" and mode == "design",
+        forms_lookup_complete="forms" in lookups,
+        categories_lookup_complete="categories" in lookups,
+        roles_lookup_complete="roles" in lookups,
         auth_token=auth_token,
         user_input=user_input,
     )
 
 
+def _lookup_forms(lookups: frozenset[str], auth_token: str | None) -> list[dict]:
+    if "forms" not in lookups:
+        return []
+    return request_cache.get(
+        "backend:forms:",
+        lambda: FormClient(auth_token=auth_token).search_forms(""),
+    )
+
+
+def _lookup_roles(lookups: frozenset[str], auth_token: str | None) -> list[dict]:
+    if "roles" not in lookups:
+        return []
+    return request_cache.get(
+        "backend:roles:",
+        lambda: RoleClient(auth_token=auth_token).search_roles(""),
+    )
+
+
+def _lookup_categories(lookups: frozenset[str], auth_token: str | None) -> list[dict]:
+    if "categories" not in lookups:
+        return []
+    return request_cache.get(
+        "backend:categories:",
+        lambda: CategoryClient(auth_token=auth_token).search_categories(),
+    )
+
+
 def _build_pipeline(design_type: str, mode: str) -> ValidatorPipeline:
-    """按 design_type + mode 选择校验组件"""
-    if design_type == "flow_design" and mode == "basic":
-        return ValidatorPipeline([CategoryValidator()])
-    if design_type == "flow_design":
-        return ValidatorPipeline(
-            [BaselineValidator(), NodeValidator(), EdgeValidator(), BPMNXMLValidator()]
-        )
-    if design_type == "form_design":
-        return ValidatorPipeline(
-            [BaselineValidator(), FormFieldValidator(), VForm3Validator()]
-        )
-    if design_type == "category_design":
-        return ValidatorPipeline([BaselineValidator(), CategoryValidator()])
-    return ValidatorPipeline([])
+    """按设计能力注册表选择校验组件。"""
+    spec = get_spec(design_type, mode)
+    return ValidatorPipeline(list(spec.validators)) if spec else ValidatorPipeline([])
 
 
 def _build_error_feedback(
@@ -299,7 +299,7 @@ def _extract_gateway_id(error_message: str) -> str | None:
 
 
 #: "分类不可用"的校验规则（flow basic 选用分类）
-_CATEGORY_ASK_RULES = {"CAT_C003", "CAT_C005"}
+_CATEGORY_ASK_RULES = {"FLOW_B001", "FLOW_B004"}
 
 
 def _clear_pending_entity_errors(
@@ -384,7 +384,11 @@ def _ask_for_approver(
     if missing is None:
         return None
     node = next(
-        (node for node in output.get("nodes") or [] if node.get("id") == missing.element_id),
+        (
+            node
+            for node in output.get("nodes") or []
+            if node.get("id") == missing.element_id
+        ),
         {},
     )
     name = node.get("name") or "这个审批节点"
@@ -392,5 +396,8 @@ def _ask_for_approver(
         role["roleName"] for role in context.available_roles if role.get("roleName")
     )
     output["target"] = missing.element_id
-    output["choices"] = ["由流程发起人审批", *(f"由{name}角色审批" for name in list(roles)[:5])]
+    output["choices"] = [
+        "由流程发起人审批",
+        *(f"由{name}角色审批" for name in list(roles)[:5]),
+    ]
     return f"「{name}」这一步由谁审批？可以填写审批人姓名，或选择下面的选项。"

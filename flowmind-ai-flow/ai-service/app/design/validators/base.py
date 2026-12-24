@@ -33,6 +33,7 @@ class ValidationResult:
     is_valid: bool
     errors: list[ValidationError] = field(default_factory=list)
     warnings: list[ValidationError] = field(default_factory=list)
+    manual_hints: list[dict[str, str]] = field(default_factory=list)
 
     @classmethod
     def ok(cls) -> "ValidationResult":

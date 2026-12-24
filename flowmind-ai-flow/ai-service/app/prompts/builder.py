@@ -6,6 +6,8 @@ import json
 from typing import Any
 
 from app.config.llm_task import Task, get_task_config
+from app.design.catalog.flow_schema import flow_fields_prompt
+from app.design.catalog.form_schema import ai_options_prompt
 from app.prompts.loader import load_prompt, render_prompt
 from app.prompts.roles import get_role
 
@@ -36,9 +38,21 @@ def build_prompt(task: "Task | str", variables: dict[str, Any]) -> str:
     parts = [role, task_text]
     if skill_text:
         parts.append(skill_text)
+    catalog_text = _task_catalog(task)
+    if catalog_text:
+        parts.append(catalog_text)
     parts.append(load_prompt("shared/design_intent.md"))
 
     return "\n\n".join(parts)
+
+
+def _task_catalog(task: "Task") -> str:
+    """按任务注入能力表清单（组件属性 / 流程节点字段）。"""
+    if task is Task.FORM_DESIGN:
+        return ai_options_prompt()
+    if task is Task.FLOW_DESIGN:
+        return flow_fields_prompt()
+    return ""
 
 
 def _format_flow_basic_info(current_form_data: dict) -> str:
@@ -47,12 +61,18 @@ def _format_flow_basic_info(current_form_data: dict) -> str:
         return "（空白设计）"
     omitted = {"bpmnXml", "bpmn_xml", "content"}
     # 名称类字段即使为空也要保留：模型需要据此判断"还没有名字"并生成一个
-    keep_when_empty = {"formName", "form_name", "modelName", "flow_name", "category", "code"}
+    keep_when_empty = {
+        "formName",
+        "form_name",
+        "modelName",
+        "flow_name",
+        "category",
+        "code",
+    }
     baseline = {
         key: value
         for key, value in current_form_data.items()
-        if key not in omitted
-        and (value not in (None, "") or key in keep_when_empty)
+        if key not in omitted and (value not in (None, "") or key in keep_when_empty)
     }
     return json.dumps(baseline, ensure_ascii=False, indent=2)
 

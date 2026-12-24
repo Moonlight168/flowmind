@@ -12,11 +12,8 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.prebuilt import create_react_agent
 from pydantic import ValidationError
 
-from app.config import Task
 from app.config.settings import settings
-from app.design.spec import DESIGN_SPEC
-from app.design.tools import search_categories
-from app.domain.design_models import BasicDesign
+from app.design.design_specs import resolve_spec
 from app.infra.logger import logger
 from app.infra.observability import langchain_config
 from app.llm import ModelExhaustedError, get_model_runtime
@@ -45,39 +42,25 @@ def run_react_agent(
         LLM 输出的业务 JSON（或 {"intent":"error", ...}）
     """
     runtime = get_model_runtime()
-
-    task_map = {
-        "flow_design": Task.FLOW_DESIGN_BASIC if mode == "basic" else Task.FLOW_DESIGN,
-        "form_design": Task.FORM_DESIGN,
-        "category_design": Task.CATEGORY_DESIGN,
-    }
-    task = task_map.get(design_type)
-    if not task:
-        raise ValueError(f"不支持的设计类型: {design_type}")
+    spec = resolve_spec(design_type, mode)
+    task = spec.task
 
     prompt_text = build_prompt(
         task, variables={"current_form_data": current_form_data or {}}
     )
-    if design_type == "flow_design" and mode == "design":
+    if spec.key == "flow_model":
         baseline = current_form_data or {}
-        if allow_full_replace or (not baseline.get("nodes") and not baseline.get("edges")):
+        if allow_full_replace or (
+            not baseline.get("nodes") and not baseline.get("edges")
+        ):
             prompt_text += (
                 "\n\n## 当前输出模式\n"
                 "必须使用唯一一个 `replace_graph` 操作输出完整 nodes 和 edges；"
                 "不得使用 `after_id`，不得引用历史节点 ID。"
             )
     full_messages = [{"role": "system", "content": prompt_text}, *messages]
-
-    # 选 schema + 工具集：basic 模式用 BasicDesign + 仅分类工具
-    if mode == "basic":
-        schema = BasicDesign
-        tools = [search_categories]
-    else:
-        spec = DESIGN_SPEC.get(design_type)
-        if not spec:
-            raise ValueError(f"不支持的设计类型: {design_type}")
-        schema = spec["schema"]
-        tools = spec["tools"]
+    schema = spec.schema
+    tools = list(spec.tools)
 
     last_error: Exception | None = None
     max_retry = settings.validation.structured_max_retry_count
