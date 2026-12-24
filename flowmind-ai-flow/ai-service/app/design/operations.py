@@ -146,8 +146,7 @@ def _apply_flow_operation(
         automatic_edges.clear()
         return
     if op == "add_node":
-        automatic_edge = _add_flow_node(result, operation)
-        if automatic_edge:
+        for automatic_edge in _add_flow_node(result, operation):
             automatic_edges.add(automatic_edge)
         return
     if op == "update_node":
@@ -204,21 +203,28 @@ def _find_automatic_edge(
 
 def _add_flow_node(
     result: dict[str, Any], operation: dict[str, Any]
-) -> tuple[str, str] | None:
+) -> list[tuple[str, str]]:
     node = _normalize_flow_node(operation.get("node") or {})
     if not node.get("id"):
         raise ValueError("新增流程节点缺少 id")
     nodes = result.setdefault("nodes", [])
     if _find_by_id(nodes, node["id"]):
         raise ValueError(f"流程节点 id 已存在: {node['id']}")
-    nodes.append(node)
     after_id = operation.get("after_id")
-    if not after_id:
-        return None
-    if not _find_by_id(nodes, after_id):
-        raise ValueError(f"要插入的位置节点不存在: {after_id}")
-    _insert_after(result.setdefault("edges", []), after_id, node["id"])
-    return after_id, node["id"]
+    before_id = operation.get("before_id")
+    if after_id and before_id:
+        raise ValueError("add_node 的 after_id 与 before_id 不能同时填写")
+    nodes.append(node)
+    if after_id:
+        if not _find_by_id(nodes, after_id):
+            raise ValueError(f"要插入的位置节点不存在: {after_id}")
+        _insert_after(result.setdefault("edges", []), after_id, node["id"])
+        return [(after_id, node["id"])]
+    if before_id:
+        if not _find_by_id(nodes, before_id):
+            raise ValueError(f"要插入的位置节点不存在: {before_id}")
+        return _insert_before(result.setdefault("edges", []), before_id, node["id"])
+    return []
 
 
 def _normalize_flow_node(node: dict[str, Any]) -> dict[str, Any]:
@@ -253,6 +259,26 @@ def _insert_after(edges: list[dict[str, Any]], after_id: str, node_id: str) -> N
             {**continued, "target": target},
         ]
     )
+
+
+def _insert_before(
+    edges: list[dict[str, Any]], before_id: str, node_id: str
+) -> list[tuple[str, str]]:
+    """把新节点插到目标节点之前；目标有多条入边时所有分支都先经过新节点。"""
+    incoming = [edge for edge in edges if edge.get("target") == before_id]
+    if not incoming:
+        raise ValueError(f"节点 {before_id} 没有入边，无法在它之前插入节点")
+    automatic_edges: list[tuple[str, str]] = []
+    for original in incoming:
+        edges.remove(original)
+        source = original.get("source")
+        continued = deepcopy(original)
+        continued["target"] = node_id
+        edges.append(continued)
+        automatic_edges.append((source, node_id))
+    edges.append({"source": node_id, "target": before_id})
+    automatic_edges.append((node_id, before_id))
+    return automatic_edges
 
 
 def _remove_flow_node(result: dict[str, Any], node_id: str | None) -> None:

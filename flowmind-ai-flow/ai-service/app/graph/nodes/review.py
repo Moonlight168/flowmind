@@ -353,9 +353,21 @@ def _design_clarification(
     rule_ids = {e.rule_id for e in errors}
 
     # 表单：模糊新增字段 / 目标字段不存在，直接把校验器的用户向追问透出
-    for rule_id in ("FORM_FF013", "FORM_FF014"):
+    for rule_id in ("FORM_FF013", "FORM_FF014", "NODE_N012"):
         if rule_id in rule_ids:
             return next(error.message for error in errors if error.rule_id == rule_id)
+
+    # 分类：编码格式不合法或与已有分类冲突时直接追问，不让模型自行加后缀
+    if context.design_type == "category_design":
+        conflict = next((e for e in errors if e.rule_id == "CAT_C003"), None)
+        if conflict is not None:
+            return f"{conflict.message}。请提供一个未被占用的新编码后再生成。"
+        invalid = next((e for e in errors if e.rule_id == "CAT_C002"), None)
+        if invalid is not None:
+            return (
+                "分类编码格式不正确：需以小写字母开头，只能包含小写字母、数字和下划线。"
+                "请提供新的分类编码。"
+            )
 
     # 流程：开始节点缺表单时不要向用户暴露 form_key/search_forms 内部术语
     missing_start_form = next(

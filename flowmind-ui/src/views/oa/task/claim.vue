@@ -52,7 +52,7 @@
         <el-table-column fixed="right" label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="签收" placement="top">
-              <el-button link type="primary" icon="EditPen" @click="handleClaim(scope.row)" v-hasPermi="['workflow:process:claim']"></el-button>
+              <el-button link type="primary" icon="EditPen" title="签收" aria-label="签收" @click="handleClaim(scope.row)" v-hasPermi="['workflow:process:claim']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>

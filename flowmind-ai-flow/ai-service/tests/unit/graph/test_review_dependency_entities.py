@@ -146,11 +146,25 @@ def test_mismatched_code_lists_available_categories():
     assert "财务管理" in message
 
 
-def test_category_design_code_conflict_is_not_a_user_question():
+def test_category_design_code_conflict_becomes_user_question():
     context = _ctx(design_type="category_design", mode="design")
-    errors = [ValidationError("CAT_C003", "分类编码已存在")]
+    errors = [ValidationError("CAT_C003", "分类编码 'leave_approval' 已存在，请换一个")]
 
-    assert _design_clarification(errors, context) is None
+    message = _design_clarification(errors, context)
+
+    assert message is not None
+    assert "leave_approval" in message
+    assert "已存在" in message
+
+
+def test_category_design_invalid_code_becomes_user_question():
+    context = _ctx(design_type="category_design", mode="design")
+    message = _design_clarification(
+        [ValidationError("CAT_C002", "分类编码不符合规范")], context
+    )
+
+    assert message is not None
+    assert "小写字母开头" in message
 
 
 def test_missing_form_without_complete_draft_asks_for_input():

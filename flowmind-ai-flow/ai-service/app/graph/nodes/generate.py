@@ -17,7 +17,14 @@ from app.design.generation import run_react_agent
 from app.design.history import compress_history
 from app.design.intent import discriminate_intent
 from app.design.operations import apply_design_operations
-from app.design.validators.category import missing_category_info_message
+from app.design.validators.category import (
+    apply_explicit_category_fields,
+    missing_category_info_message,
+)
+from app.design.validators.flow.graph import (
+    unsupported_flow_automation_message,
+    unsupported_flow_metadata_message,
+)
 from app.design.validators.form.field import (
     ambiguous_add_field_message,
     missing_field_request_message,
@@ -65,6 +72,19 @@ def generate_node(state: AppState) -> AppState:
         clarification = ambiguous_add_field_message(
             user_input
         ) or missing_field_request_message(user_input, current_form_data)
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
+
+    if design_type == "flow_design" and state.get("mode", "design") == "design":
+        clarification = unsupported_flow_automation_message(
+            user_input
+        ) or unsupported_flow_metadata_message(user_input)
         if clarification:
             state["intent"] = "clarification"
             state["design_output"] = {
@@ -131,6 +151,8 @@ def generate_node(state: AppState) -> AppState:
     )
     if (demo_assignee := state.get("leave_demo_assignee")) and "operations" in result:
         _apply_demo_assignee(result, demo_assignee)
+    if design_type == "category_design" and "operations" in result:
+        apply_explicit_category_fields(result, user_input)
 
     logger.debug(f"[design] LLM 返回: {str(result)[:200]}")
 

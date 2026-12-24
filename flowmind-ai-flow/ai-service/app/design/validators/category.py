@@ -17,9 +17,19 @@ from app.design.validators.base import (
 CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 _CATEGORY_FILLER_RE = re.compile(
     r"帮我|帮忙|请|创建|新建|建立|设计|修改|编辑|添加|新增|做|建|一个|一下|个|"
-    r"分类|吧|的"
+    r"流程|分类|吧|的"
 )
 _PUNCTUATION_RE = re.compile(r"[\s，,。.!！?？、:：;；\"'“”‘’（）()]")
+_EXPLICIT_CODE_RE = re.compile(
+    r"(?:(?:分类|流程)?编码|code)\s*(?:改为|改成|设为|设置为|为|是|[:：=])?\s*[\"'「“]?"
+    r"([A-Za-z][A-Za-z0-9_]*)",
+    re.IGNORECASE,
+)
+_EXPLICIT_NAME_RE = re.compile(
+    r"(?:分类名称|流程名称|名称|名字|叫做|叫|名为)\s*(?:改为|改成|设为|设置为|叫做|叫|为|是|[:：])?"
+    r"\s*[\"'「“]?([^\s，,。；;、:：「」“”\"']{1,30})"
+)
+_EXPLICIT_NAME_SUFFIX_RE = re.compile(r"的?(?:流程)?分类$")
 
 
 class CategoryValidator:
@@ -85,6 +95,35 @@ def missing_category_info_message(
     if remainder:
         return None
     return "请告诉我分类名称和编码，例如：采购管理，编码 purchase_management。"
+
+
+def explicit_category_fields(user_input: str) -> dict[str, str]:
+    """提取用户明确写出的分类名称/编码，避免模型忽略或替换为默认示例。"""
+    text = user_input or ""
+    fields: dict[str, str] = {}
+    code_match = _EXPLICIT_CODE_RE.search(text)
+    if code_match:
+        fields["code"] = code_match.group(1)
+    name_match = _EXPLICIT_NAME_RE.search(text)
+    if name_match:
+        name = _EXPLICIT_NAME_SUFFIX_RE.sub("", name_match.group(1)).strip()
+        if name and name not in {"流程", "分类"}:
+            fields["category_name"] = name
+    return fields
+
+
+def apply_explicit_category_fields(result: dict, user_input: str) -> None:
+    """用户明确给出的名称/编码覆盖模型输出，校验冲突时再由追问处理。"""
+    fields = explicit_category_fields(user_input)
+    if not fields:
+        return
+    result.update(fields)
+    for operation in result.get("operations") or []:
+        if not isinstance(operation, dict) or operation.get("op") != "update_category":
+            continue
+        changes = operation.get("changes")
+        if isinstance(changes, dict):
+            changes.update(fields)
 
 
 def _is_current_category(

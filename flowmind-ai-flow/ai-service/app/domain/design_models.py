@@ -66,6 +66,13 @@ class AddFlowNodeOperation(StrictModel):
     op: Literal["add_node"]
     node: FlowNode
     after_id: str | None = None
+    before_id: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_single_anchor(self) -> "AddFlowNodeOperation":
+        if self.after_id and self.before_id:
+            raise ValueError("add_node 的 after_id 与 before_id 不能同时填写")
+        return self
 
 
 class UpdateFlowNodeOperation(StrictModel):

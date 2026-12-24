@@ -23,6 +23,45 @@ ALLOWED_NODE_TYPES = set(NODE_TYPES)
 VIRTUAL_START = "start"
 VIRTUAL_END = "end"
 _CONDITION_FIELD_RE = re.compile(r"\$\{\s*([A-Za-z_][\w.]*)")
+_UNSUPPORTED_AUTOMATION_RE = re.compile(
+    r"(?:自动)?(?:发送|发)(?:邮件|短信)|"
+    r"(?:邮件|短信).{0,8}(?:通知|提醒|发送)|"
+    r"(?:脚本节点|脚本任务|执行脚本|运行脚本)|"
+    r"自动发送.{0,6}(?:通知|消息)"
+)
+_UNSUPPORTED_AUTOMATION_NAME_RE = re.compile(r"邮件|短信|脚本|发送通知|自动通知|发通知")
+_FLOW_METADATA_TARGET_RE = re.compile(
+    r"流程名称|流程名|模型名称|流程分类|模型分类|分类编码"
+)
+_FLOW_METADATA_VERB_RE = re.compile(
+    r"改成|改为|改叫|修改|更改|调整|设置|设为|换成|换为|重命名|命名"
+)
+
+
+def unsupported_flow_automation_message(user_input: str) -> str | None:
+    """邮件/短信/脚本等自动化能力当前流程引擎不落地，生成前直接说明。"""
+    text = (user_input or "").strip()
+    if not text or not _UNSUPPORTED_AUTOMATION_RE.search(text):
+        return None
+    return (
+        "当前流程引擎只支持人工审批节点和网关，不支持自动发送邮件、短信或执行脚本，"
+        "不能生成这类节点。可以改为由人工节点处理通知，或先移除自动发送步骤。"
+    )
+
+
+def unsupported_flow_metadata_message(user_input: str) -> str | None:
+    """流程设计器只改节点与连线，不把名称/分类修改伪装成节点变更。"""
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    if not (
+        _FLOW_METADATA_TARGET_RE.search(text) and _FLOW_METADATA_VERB_RE.search(text)
+    ):
+        return None
+    return (
+        "流程设计器只能调整流程节点、连线和办理人，不能修改流程名称或流程分类。"
+        "请在流程模型列表点「修改」调整名称/分类；如果还要改节点，请单独描述节点调整。"
+    )
 
 
 class FlowGraphValidator:
@@ -38,7 +77,11 @@ class FlowGraphValidator:
         warnings: list[ValidationError] = []
         self._validate_nodes(output, context, errors, warnings)
         self._validate_edges(
-            nodes, output.get("edges", []) or [], context, errors, warnings,
+            nodes,
+            output.get("edges", []) or [],
+            context,
+            errors,
+            warnings,
             output.get("new_forms") or [],
         )
         return ValidationResult.from_errors(errors + warnings)
@@ -103,6 +146,17 @@ class FlowGraphValidator:
                 ValidationError(
                     "NODE_N007",
                     f"节点类型不在白名单内: '{node.get('type')}'",
+                    element_id=node_id,
+                )
+            )
+        if (
+            node_type == "INTERMEDIATE_THROW_EVENT"
+            and _UNSUPPORTED_AUTOMATION_NAME_RE.search(str(name))
+        ):
+            errors.append(
+                ValidationError(
+                    "NODE_N012",
+                    f"当前流程引擎不支持自动发送邮件/短信或执行脚本，不能生成节点「{name}」",
                     element_id=node_id,
                 )
             )

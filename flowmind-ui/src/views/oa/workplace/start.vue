@@ -233,8 +233,18 @@ const focusContinueEditing = () => {
   continueEditingRef.value?.$el?.focus?.();
 }
 
-// 确认提交
-const confirmSubmit = () => {
+// 确认提交：先做表单必填校验，空表单/校验不通过时不弹确认框
+const confirmSubmit = async () => {
+  if (submitting.value || saving.value) return;
+  try {
+    await vfRenderRef.value.getFormData(true);
+  } catch (error) {
+    // 字段校验提示由表单展示
+    if (typeof error !== 'string') {
+      console.warn('表单校验失败', error);
+    }
+    return;
+  }
   ElMessageBox.confirm(
     '确定要提交当前流程吗？提交后将无法修改。',
     '提交确认',

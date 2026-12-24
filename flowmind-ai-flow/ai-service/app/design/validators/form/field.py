@@ -408,13 +408,13 @@ def _dedupe_hints(hints: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 def _labels_from_widgets(widgets: list[dict]) -> list[str]:
+    """给用户展示的字段名只取可见 label，避免把内部 name 重复列出来。"""
     labels: list[str] = []
     for widget in iter_widgets(widgets):
         options = widget.get("options") or {}
-        label = str(options.get("label") or "").strip()
-        name = str(options.get("name") or "").strip()
-        if label or name:
-            labels.extend(part for part in (label, name) if part)
+        label = str(options.get("label") or options.get("name") or "").strip()
+        if label:
+            labels.append(label)
     return list(dict.fromkeys(labels))
 
 

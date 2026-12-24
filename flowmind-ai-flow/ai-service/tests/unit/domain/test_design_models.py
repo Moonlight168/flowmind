@@ -147,3 +147,28 @@ def test_category_design_valid():
 def test_category_design_extra_rejected():
     with pytest.raises(ValidationError):
         CategoryDesign(operations=[], unexpected_field="y")
+
+
+def test_add_node_accepts_before_id_and_rejects_both_anchors():
+    obj = FlowDesign(
+        operations=[
+            {
+                "op": "add_node",
+                "before_id": "finance",
+                "node": {"id": "cashier", "name": "出纳付款", "type": "USER_TASK"},
+            }
+        ]
+    )
+    assert obj.operations[0].before_id == "finance"
+
+    with pytest.raises(ValidationError):
+        FlowDesign(
+            operations=[
+                {
+                    "op": "add_node",
+                    "after_id": "manager",
+                    "before_id": "finance",
+                    "node": {"id": "cashier", "name": "出纳付款", "type": "USER_TASK"},
+                }
+            ]
+        )

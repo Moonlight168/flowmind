@@ -191,6 +191,62 @@ def test_approval_form_and_role_type_do_not_assign_an_approver() -> None:
     assert FlowGraphValidator().validate({"nodes": nodes}, _ctx()).is_valid
 
 
+def test_throw_event_faking_email_notification_is_rejected() -> None:
+    nodes = [
+        {"id": "s", "name": "开始", "type": "START_EVENT", "form_key": "1"},
+        {"id": "u", "name": "审批", "type": "USER_TASK", "candidate_users": ["42"]},
+        {
+            "id": "mail",
+            "name": "发送邮件通知申请人",
+            "type": "INTERMEDIATE_THROW_EVENT",
+        },
+        {"id": "e", "name": "结束", "type": "END_EVENT"},
+    ]
+    edges = [
+        {"source": "s", "target": "u"},
+        {"source": "u", "target": "mail"},
+        {"source": "mail", "target": "e"},
+    ]
+    result = FlowGraphValidator().validate({"nodes": nodes, "edges": edges}, _ctx())
+    assert any(
+        e.rule_id == "NODE_N012" and e.element_id == "mail" for e in result.errors
+    )
+
+
+def test_unsupported_flow_automation_requests_are_blocked() -> None:
+    from app.design.validators.flow.graph import unsupported_flow_automation_message
+
+    assert (
+        unsupported_flow_automation_message(
+            "创建一个通知流程：开始 → 审批 → 自动发送邮件通知申请人 → 结束，审批人是当前登录账号"
+        )
+        is not None
+    )
+    assert (
+        unsupported_flow_automation_message("增加一个自动发送邮件的脚本节点")
+        is not None
+    )
+    assert unsupported_flow_automation_message("创建一个请假审批流程") is None
+
+
+def test_unsupported_flow_metadata_requests_are_blocked() -> None:
+    from app.design.validators.flow.graph import unsupported_flow_metadata_message
+
+    assert (
+        unsupported_flow_metadata_message(
+            "把流程分类改成办公用品采购审批，流程名称改成员工请假审批"
+        )
+        is not None
+    )
+    assert (
+        unsupported_flow_metadata_message(
+            "流程名称改成员工请假审批，流程分类改成办公用品采购审批，不要修改流程节点"
+        )
+        is not None
+    )
+    assert unsupported_flow_metadata_message("创建采购申请审批流程") is None
+
+
 # ---------- 连线校验 ----------
 
 
@@ -268,12 +324,18 @@ def test_edge_condition_field_must_exist_in_available_form():
     result = FlowGraphValidator().validate({"nodes": nodes, "edges": edges}, context)
     assert any(e.rule_id == "EDGE_E009" for e in result.errors)
 
+
 def test_gateway_condition_can_reference_pending_new_form_field():
     output = {
         "nodes": [
             {"id": "start", "type": "START_EVENT", "name": "提交申请"},
             {"id": "gw", "type": "EXCLUSIVE_GATEWAY", "name": "金额判断"},
-            {"id": "high", "type": "USER_TASK", "name": "财务审批", "assignee": "admin"},
+            {
+                "id": "high",
+                "type": "USER_TASK",
+                "name": "财务审批",
+                "assignee": "admin",
+            },
             {"id": "end", "type": "END_EVENT", "name": "结束"},
         ],
         "edges": [
@@ -281,7 +343,11 @@ def test_gateway_condition_can_reference_pending_new_form_field():
             {
                 "source": "gw",
                 "target": "high",
-                "condition": {"field": "contract_amount", "operator": "gt", "value": 50000},
+                "condition": {
+                    "field": "contract_amount",
+                    "operator": "gt",
+                    "value": 50000,
+                },
             },
             {"source": "gw", "target": "end", "is_default": True},
             {"source": "high", "target": "end"},

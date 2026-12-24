@@ -51,13 +51,47 @@ def test_category_remark_over_200_is_warning_only():
     assert result.is_valid
     assert any(error.rule_id == "CAT_C004" for error in result.warnings)
 
+
 def test_missing_category_info_asks_for_name_and_code():
     from app.design.validators.category import missing_category_info_message
 
     assert missing_category_info_message("帮我建个分类", {}) is not None
+    assert missing_category_info_message("帮我创建一个流程分类", {}) is not None
     assert missing_category_info_message("创建分类", {}) is not None
     assert (
-        missing_category_info_message("创建一个采购管理分类，编码 purchase", {})
-        is None
+        missing_category_info_message("创建一个采购管理分类，编码 purchase", {}) is None
     )
     assert missing_category_info_message("修改名字", {"code": "leave"}) is None
+
+
+def test_explicit_category_fields_preserve_user_name_and_code():
+    from app.design.validators.category import (
+        apply_explicit_category_fields,
+        explicit_category_fields,
+    )
+
+    fields = explicit_category_fields(
+        "创建一个流程分类，编码 leave_approval，名称重复请假"
+    )
+    assert fields == {"code": "leave_approval", "category_name": "重复请假"}
+
+    result = {
+        "category_name": "请假",
+        "code": "leave_approval_2",
+        "operations": [
+            {
+                "op": "update_category",
+                "changes": {"category_name": "请假", "code": "leave_approval_2"},
+            }
+        ],
+    }
+    apply_explicit_category_fields(
+        result, "创建一个流程分类，编码 leave_approval，名称重复请假"
+    )
+
+    assert result["category_name"] == "重复请假"
+    assert result["code"] == "leave_approval"
+    assert result["operations"][0]["changes"] == {
+        "category_name": "重复请假",
+        "code": "leave_approval",
+    }

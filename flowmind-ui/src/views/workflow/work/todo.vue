@@ -49,7 +49,7 @@
         <el-table-column label="操作" width="72" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="办理" placement="top">
-              <el-button link type="primary" icon="EditPen" @click="handleProcess(scope.row)" v-hasPermi="['workflow:process:approval']"></el-button>
+              <el-button link type="primary" icon="EditPen" title="办理" aria-label="办理" @click="handleProcess(scope.row)" v-hasPermi="['workflow:process:approval']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>

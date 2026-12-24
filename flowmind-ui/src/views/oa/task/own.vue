@@ -65,13 +65,13 @@
         <el-table-column fixed="right" label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="详情" placement="top">
-              <el-button link type="primary" icon="View" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
+              <el-button link type="primary" icon="View" title="详情" aria-label="详情" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
             </el-tooltip>
             <el-tooltip content="取消" placement="top">
-              <el-button link type="primary" icon="CircleClose" @click="handleStop(scope.row)" v-hasPermi="['workflow:process:cancel']"></el-button>
+              <el-button link type="primary" icon="CircleClose" title="取消" aria-label="取消" @click="handleStop(scope.row)" v-hasPermi="['workflow:process:cancel']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:process:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:process:remove']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>

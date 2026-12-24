@@ -237,6 +237,41 @@ def test_removing_missing_field_asks_instead_of_touching_other_widget():
     assert any("备用联系电话" in e.message for e in result.errors)
 
 
+def test_missing_field_question_only_lists_visible_labels():
+    output = {
+        "widgetList": [
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "employee_name", "label": "姓名"},
+            },
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "leave_type", "label": "请假类型"},
+            },
+        ],
+        "operations": [
+            {
+                "op": "update_widget",
+                "widget_name": "leave_type",
+                "changes": {"options": {"label": "请假类型"}},
+            }
+        ],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="删除紧急联系人字段",
+        current_form_data={"widgetList": output["widgetList"]},
+    )
+    result = FormFieldValidator().validate(output, context)
+    errors = [e.message for e in result.errors if e.rule_id == "FORM_FF014"]
+    assert errors
+    assert "姓名、请假类型" in errors[0]
+    assert "employee_name" not in errors[0]
+    assert "leave_type" not in errors[0]
+
+
 def test_unsupported_request_hints_even_when_model_emits_no_property():
     output = {
         "widgetList": [

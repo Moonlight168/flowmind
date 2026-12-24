@@ -114,6 +114,73 @@ def test_flow_node_insert_rewires_single_outgoing_edge() -> None:
     ]
 
 
+def test_flow_node_insert_before_rewires_all_incoming_branches() -> None:
+    baseline = {
+        "nodes": [
+            {"id": "gateway", "type": "EXCLUSIVE_GATEWAY", "name": "金额判断"},
+            {"id": "gm", "type": "USER_TASK", "name": "总经理审批"},
+            {"id": "dm", "type": "USER_TASK", "name": "部门经理审批"},
+            {"id": "finance", "type": "USER_TASK", "name": "财务复核"},
+            {"id": "end", "type": "END_EVENT", "name": "结束"},
+        ],
+        "edges": [
+            {"source": "gateway", "target": "gm"},
+            {"source": "gateway", "target": "dm"},
+            {"source": "gm", "target": "finance"},
+            {"source": "dm", "target": "finance"},
+            {"source": "finance", "target": "end"},
+        ],
+    }
+
+    result = apply_design_operations(
+        "flow_design",
+        baseline,
+        [
+            {
+                "op": "add_node",
+                "before_id": "finance",
+                "node": {
+                    "id": "cashier",
+                    "type": "USER_TASK",
+                    "name": "出纳付款",
+                },
+            }
+        ],
+    )
+
+    pairs = {(edge["source"], edge["target"]) for edge in result["edges"]}
+    assert ("gm", "finance") not in pairs
+    assert ("dm", "finance") not in pairs
+    assert ("gm", "cashier") in pairs
+    assert ("dm", "cashier") in pairs
+    assert ("cashier", "finance") in pairs
+    assert ("finance", "end") in pairs
+    assert sum(1 for edge in result["edges"] if edge["source"] == "cashier") == 1
+
+
+def test_flow_node_insert_before_rejects_node_without_incoming_edge() -> None:
+    baseline = {
+        "nodes": [
+            {"id": "start", "type": "START_EVENT", "name": "开始"},
+            {"id": "end", "type": "END_EVENT", "name": "结束"},
+        ],
+        "edges": [{"source": "start", "target": "end"}],
+    }
+
+    with pytest.raises(ValueError, match="没有入边"):
+        apply_design_operations(
+            "flow_design",
+            baseline,
+            [
+                {
+                    "op": "add_node",
+                    "before_id": "start",
+                    "node": {"id": "x", "type": "USER_TASK", "name": "前置审批"},
+                }
+            ],
+        )
+
+
 def test_duplicate_add_edge_enriches_automatic_edge_instead_of_branching() -> None:
     result = apply_design_operations(
         "flow_design",
@@ -472,6 +539,86 @@ def test_update_form_config_operation_merges_changes():
     assert result["formConfig"]["customClass"] == "legacy"
     assert result["formConfig"]["functions"] == "function onLoad(){}"
     assert result["widgetList"][0]["options"]["name"] == "reason"
+
+
+@pytest.mark.parametrize(
+    "user_input,needle",
+    [
+        (
+            "创建一个通知流程：开始 → 审批 → 自动发送邮件通知申请人 → 结束，审批人是当前登录账号",
+            "不支持自动发送邮件",
+        ),
+        (
+            "增加一个自动发送邮件的脚本节点",
+            "不支持自动发送邮件",
+        ),
+        (
+            "把流程分类改成办公用品采购审批，流程名称改成员工请假审批",
+            "不能修改流程名称或流程分类",
+        ),
+        (
+            "流程名称改成员工请假审批，流程分类改成办公用品采购审批，不要修改流程节点",
+            "不能修改流程名称或流程分类",
+        ),
+    ],
+)
+def test_generate_blocks_unsupported_flow_requests_without_llm(
+    monkeypatch, user_input: str, needle: str
+) -> None:
+    def run_agent(**kwargs):
+        raise AssertionError("不受支持的流程请求不应调用 LLM 生成节点")
+
+    monkeypatch.setattr(generate_module, "run_react_agent", run_agent)
+    state = {
+        "messages": [HumanMessage(content=user_input)],
+        "design_type": "flow_design",
+        "mode": "design",
+        "current_form_data": {"nodes": [], "edges": []},
+        "review_retry_count": 0,
+    }
+
+    result = generate_module.generate_node(state)
+
+    assert result["intent"] == "clarification"
+    assert needle in result["design_output"]["message"]
+
+
+def test_generate_preserves_explicit_category_name_and_code(monkeypatch) -> None:
+    def run_agent(**kwargs):
+        return {
+            "operations": [
+                {
+                    "op": "update_category",
+                    "changes": {"category_name": "请假", "code": "leave_approval_2"},
+                }
+            ]
+        }
+
+    monkeypatch.setattr(generate_module, "run_react_agent", run_agent)
+    monkeypatch.setattr(
+        generate_module,
+        "discriminate_intent",
+        lambda *args, **kwargs: Intent(kind="design"),
+    )
+    state = {
+        "messages": [
+            HumanMessage(content="创建一个流程分类，编码 leave_approval，名称重复请假")
+        ],
+        "design_type": "category_design",
+        "mode": "design",
+        "current_form_data": {},
+        "review_retry_count": 0,
+    }
+
+    result = generate_module.generate_node(state)
+
+    assert result["intent"] == "success"
+    assert result["design_output"]["category_name"] == "重复请假"
+    assert result["design_output"]["code"] == "leave_approval"
+    assert result["design_output"]["operations"][0]["changes"] == {
+        "category_name": "重复请假",
+        "code": "leave_approval",
+    }
 
 
 def test_invalid_form_baseline_is_rejected_with_readable_message() -> None:

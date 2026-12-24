@@ -4,15 +4,18 @@
 
 {flow_basic_info}
 
+示例（仅示意字段结构，不要照抄名称和编码）：
+
 ```json
-{"operations":[{"op":"update_category","changes":{"category_name":"请假审批","code":"leave_approval","remark":"员工请假流程"}}]}
+{"operations":[{"op":"update_category","changes":{"category_name":"采购管理","code":"purchase_management","remark":"采购审批相关流程"}}]}
 ```
 
 规则：
 
 - `changes` 只包含用户要求修改的字段；新建时补齐必要字段。
+- 用户明确给出分类名称或编码时必须原样使用，不得替换成示例或自行编造；没有任何可用的名称/编码时不要凭空生成默认分类，应等待系统追问。
 - `code` 可以修改，但必须符合命名规范且全局唯一。
 - 生成或修改 `code` 前调用 `search_categories`；编辑时当前 `categoryId` 对应的原 code 不算冲突。
-- code 冲突时根据校验反馈重试，选择语义一致且不冲突的新编码。
+- 用户指定的 `code` 已存在时，不要自行加 `_2` 等后缀或悄悄换一个编码；按用户给出的编码原样输出，由后续校验向用户提示冲突并请用户确认新编码。
 - 分类名称允许重复，不得增加后端不存在的名称唯一性限制。
 - 不得编造查询结果，不得修改用户未涉及的字段。

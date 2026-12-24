@@ -230,6 +230,10 @@ public class WfModelServiceImpl extends FlowServiceFactory implements IWfModelSe
         if (ObjectUtil.isNull(model)) {
             throw new RuntimeException("流程模型不存在！");
         }
+        if (StrUtil.isBlank(modelBo.getModelName())) {
+            throw new ServiceException("流程名称不能为空");
+        }
+        model.setName(modelBo.getModelName().trim());
         model.setCategory(designDependencies.category(modelBo.getAiDependencies(), modelBo.getCategory()));
         WfMetaInfoDto metaInfoDto = JsonUtils.parseObject(model.getMetaInfo(), WfMetaInfoDto.class);
         String metaInfo = buildMetaInfo(metaInfoDto, modelBo.getDescription());

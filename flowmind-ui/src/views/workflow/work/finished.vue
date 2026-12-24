@@ -46,10 +46,10 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="详情" placement="top">
-              <el-button link type="primary" icon="View" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
+              <el-button link type="primary" icon="View" title="详情" aria-label="详情" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
             </el-tooltip>
             <el-tooltip content="撤回" placement="top">
-              <el-button link type="primary" icon="RefreshLeft" @click="handleRevoke(scope.row)" v-hasPermi="['workflow:process:revoke']"></el-button>
+              <el-button link type="primary" icon="RefreshLeft" title="撤回" aria-label="撤回" @click="handleRevoke(scope.row)" v-hasPermi="['workflow:process:revoke']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
