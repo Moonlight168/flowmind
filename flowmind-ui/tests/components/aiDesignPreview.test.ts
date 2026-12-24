@@ -19,7 +19,9 @@ vi.mock('@/api/workflow/design', () => ({
 }))
 vi.mock('@/api/workflow/form', () => ({ addForm: vi.fn() }))
 vi.mock('@/api/workflow/category', () => ({
-  listCategory: vi.fn().mockResolvedValue({ rows: [] }), addCategory: vi.fn()
+  listCategory: vi.fn().mockResolvedValue({ rows: [] }),
+  listAllCategory: vi.fn().mockResolvedValue({ data: [] }),
+  addCategory: vi.fn()
 }))
 vi.mock('@/components/AiChatWindow/assistant/MessageItem.vue', () => ({
   default: { template: '<span />' }
@@ -140,7 +142,7 @@ describe('AI 设计窗口应用预览', () => {
     wrapper.unmount()
   })
 
-  it('追问使用上一版候选，失败后保留预览和用户输入', async () => {
+  it('追问使用上一版候选，失败后清空输入并保留预览', async () => {
     const wrapper = await openPreview()
     vi.mocked(designStream).mockImplementationOnce(async (_type, _data, onEvent) => {
       onEvent({ type: 'error', message: '今日 AI 生成额度已用完' })
@@ -150,13 +152,17 @@ describe('AI 设计窗口应用预览', () => {
     await wrapper.find('.send-button').trigger('click')
     await flushPromises()
 
-    expect(vi.mocked(designStream).mock.calls[1][1].current_form_data).toMatchObject({
-      nodes: [{ id: 'approve' }],
-      new_forms: [{ node_ids: ['approve'] }]
+    expect(vi.mocked(designStream).mock.calls[1][1]).toMatchObject({
+      user_input: '只改候选里的审批节点',
+      current_form_data: {
+        nodes: [{ id: 'approve' }],
+        new_forms: [{ node_ids: ['approve'] }]
+      }
     })
     expect(wrapper.find('.change-preview').exists()).toBe(true)
     expect(wrapper.emitted('discard')).toBeUndefined()
-    expect(input.element.value).toBe('只改候选里的审批节点')
+    // 失败请求不再留在输入框，避免直接再点发送原样重复；重试走消息上的「重试」按钮
+    expect(input.element.value).toBe('')
     wrapper.unmount()
   })
 

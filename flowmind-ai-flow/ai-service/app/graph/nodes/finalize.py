@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
 from app.design.change_report import build_change_report
+from app.design.error_messages import build_validation_error_message
 from app.design.form.vform3_transformer import transform_to_vform3
 from app.design.validators.flow.bpmn_xml import build_category, materialize_bpmn
 from app.graph.nodes.base import node_handler
@@ -27,7 +28,7 @@ def finalize_node(state: AppState) -> AppState:
             final_output = _error(
                 design_output,
                 error_type=ErrorCode.VALIDATION_FAILED.value,
-                message="生成结果未通过校验，请调整需求后重试",
+                message=build_validation_error_message(review.get("errors") or []),
             )
         else:
             form_data = _format_validated_artifact(state, design_output)

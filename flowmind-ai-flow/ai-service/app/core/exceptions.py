@@ -28,6 +28,7 @@ class ErrorCode(StrEnum):
     INTERNAL = "internal"
     VALIDATION_FAILED = "validation_failed"
     INVALID_OPERATION = "invalid_operation"
+    INVALID_INPUT = "invalid_input"
     EVALUATION_RUNTIME = "evaluation_runtime"
     HTTP_ERROR = "HTTP_ERROR"
     FLOW_DESIGN = "FLOW_DESIGN_ERROR"

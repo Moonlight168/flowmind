@@ -19,6 +19,7 @@ import com.ruoyi.common.core.utils.StringUtils;
 import com.ruoyi.common.redis.service.RedisService;
 import com.ruoyi.gateway.config.properties.IgnoreWhiteProperties;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -62,7 +63,16 @@ public class AuthFilter implements GlobalFilter, Ordered
         {
             return unauthorizedResponse(exchange, "令牌不能为空");
         }
-        Claims claims = JwtUtils.parseToken(token);
+        Claims claims;
+        try
+        {
+            claims = JwtUtils.parseToken(token);
+        }
+        catch (JwtException | IllegalArgumentException e)
+        {
+            // 畸形/签名错误的令牌按未认证处理，不能冒泡成 500 内部错误
+            return unauthorizedResponse(exchange, "令牌已过期或验证不正确！");
+        }
         if (claims == null)
         {
             return unauthorizedResponse(exchange, "令牌已过期或验证不正确！");
@@ -79,7 +89,8 @@ public class AuthFilter implements GlobalFilter, Ordered
                 && !("/system/user/getInfo".equals(url) && org.springframework.http.HttpMethod.GET.equals(request.getMethod()))
                 && !("/auth/logout".equals(url) && org.springframework.http.HttpMethod.DELETE.equals(request.getMethod())))
         {
-            return ServletUtils.webFluxResponseWriter(exchange.getResponse(), "演示账号无此权限", HttpStatus.FORBIDDEN);
+            return ServletUtils.webFluxResponseWriter(exchange.getResponse(),
+                    org.springframework.http.HttpStatus.FORBIDDEN, "演示账号无此权限", HttpStatus.FORBIDDEN);
         }
         if (StringUtils.isEmpty(userid) || StringUtils.isEmpty(username))
         {
@@ -119,7 +130,9 @@ public class AuthFilter implements GlobalFilter, Ordered
     private Mono<Void> unauthorizedResponse(ServerWebExchange exchange, String msg)
     {
         log.error("[鉴权异常处理]请求路径:{},错误信息:{}", exchange.getRequest().getPath(), msg);
-        return ServletUtils.webFluxResponseWriter(exchange.getResponse(), msg, HttpStatus.UNAUTHORIZED);
+        // 使用真实 HTTP 401（原三参重载固定 HTTP 200 + 业务码 401），前端据此跳转登录
+        return ServletUtils.webFluxResponseWriter(exchange.getResponse(),
+                org.springframework.http.HttpStatus.UNAUTHORIZED, msg, HttpStatus.UNAUTHORIZED);
     }
 
     /**

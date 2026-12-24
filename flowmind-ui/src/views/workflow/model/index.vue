@@ -40,7 +40,7 @@
         </el-row>
       </template>
 
-      <el-table v-loading="loading" :data="modelList" @selection-change="handleSelectionChange">
+      <el-table v-loading="loading" :data="modelList" :empty-text="loading ? '' : '暂无数据'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="模型标识" align="center" prop="modelKey" :show-overflow-tooltip="true" />
         <el-table-column label="模型名称" align="center" :show-overflow-tooltip="true">
@@ -65,19 +65,19 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="修改" placement="top">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:model:edit']"></el-button>
+              <el-button link type="primary" icon="Edit" title="修改" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:model:edit']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:model:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:model:remove']"></el-button>
             </el-tooltip>
             <el-tooltip content="设计" placement="top">
-              <el-button link type="primary" icon="Brush" @click="handleDesigner(scope.row)" v-hasPermi="['workflow:model:designer']"></el-button>
+              <el-button link type="primary" icon="Brush" title="设计流程图" aria-label="设计流程图" @click="handleDesigner(scope.row)" v-hasPermi="['workflow:model:designer']"></el-button>
             </el-tooltip>
             <el-tooltip content="部署" placement="top">
-              <el-button link type="primary" icon="Promotion" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
+              <el-button link type="primary" icon="Promotion" title="部署流程" aria-label="部署流程" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
             </el-tooltip>
             <el-tooltip content="历史" placement="top">
-              <el-button link type="primary" icon="Discount" @click="handleHistory(scope.row)" v-hasPermi="['workflow:model:list']"></el-button>
+              <el-button link type="primary" icon="Discount" title="版本历史" aria-label="版本历史" @click="handleHistory(scope.row)" v-hasPermi="['workflow:model:list']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -93,7 +93,7 @@
           <el-input v-model="form.modelKey" clearable disabled placeholder="请输入模型标识" />
         </el-form-item>
         <el-form-item label="模型名称" prop="modelName">
-          <el-input v-model="form.modelName" clearable :disabled="form.modelId !== undefined" placeholder="请输入模型名称" />
+          <el-input v-model="form.modelName" clearable placeholder="请输入模型名称" />
         </el-form-item>
         <el-form-item label="流程分类" prop="category">
           <el-select v-model="form.category" placeholder="请选择" clearable style="width:100%">
@@ -178,7 +178,7 @@
     />
 
     <el-dialog :title="history.title" v-model="history.visible" append-to-body>
-      <el-table v-loading="historyLoading" :data="historyList" @selection-change="handleSelectionChange">
+      <el-table v-loading="historyLoading" :data="historyList" :empty-text="historyLoading ? '' : '暂无历史版本'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="模型标识" align="center" prop="modelKey" :show-overflow-tooltip="true" />
         <el-table-column label="模型名称" align="center" prop="modelName" :show-overflow-tooltip="true" />
@@ -193,10 +193,10 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="部署" placement="top">
-              <el-button link type="primary" icon="Promotion" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
+              <el-button link type="primary" icon="Promotion" title="部署" aria-label="部署" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
             </el-tooltip>
             <el-tooltip content="设为最新" placement="top">
-              <el-button link type="primary" icon="Star" @click="handleLatest(scope.row)" v-hasPermi="['workflow:model:save']"></el-button>
+              <el-button link type="primary" icon="Star" title="设为最新" aria-label="设为最新" @click="handleLatest(scope.row)" v-hasPermi="['workflow:model:save']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -207,7 +207,12 @@
 
     <!-- 流程图 -->
     <el-dialog :title="processDialog.title" v-model="processDialog.visible" width="70%">
-      <ProcessViewer :key="`designer-${reloadIndex}`" :xml="processXml" :style="{height: '650px'}" />
+      <div v-if="!processXml" class="process-preview-empty">
+        <el-empty description="暂无流程图">
+          <el-button type="primary" @click="designFromPreview">进入设计</el-button>
+        </el-empty>
+      </div>
+      <ProcessViewer v-else :key="`designer-${reloadIndex}`" :xml="processXml" :style="{height: '650px'}" />
     </el-dialog>
   </div>
 </template>
@@ -272,7 +277,8 @@ const dialog = reactive({
 
 const processDialog = reactive({
   visible: false,
-  title: '流程图'
+  title: '流程图',
+  row: null
 });
 
 const designer = reactive({
@@ -286,17 +292,18 @@ const history = reactive({
   title: ''
 });
 
-const initFormData={
+const createInitFormData = () => ({
   modelId: undefined,
   modelKey: `Process_${new Date().getTime()}`,
-  modelName: `业务流程_${new Date().getTime()}`,
+  modelName: '未命名流程',
   category: '',
   description: '',
   formType: undefined,
   formId: undefined,
   bpmnXml: '',
   newVersion: false
-}
+})
+const initFormData = createInitFormData()
 
 const data = reactive({
   form: {...initFormData},
@@ -308,8 +315,9 @@ const data = reactive({
     category: ''
   },
   rules: {
-    modelKey: [{ required: true, message: "岗位名称不能为空", trigger: "blur" }],
-    modelName: [{ required: true, message: "岗位编码不能为空", trigger: "blur" }],
+    modelKey: [{ required: true, message: "模型标识不能为空", trigger: "blur" }],
+    modelName: [{ required: true, message: "模型名称不能为空", trigger: "blur" }],
+    category: [{ required: true, message: "流程分类不能为空", trigger: "change" }],
   }
 });
 
@@ -344,8 +352,8 @@ const cancel = () => {
 /** 表单重置 */
 const reset = () => {
   basicSaveId = undefined;
-  form.value = {...initFormData};
-  modelFormRef.value.resetFields();
+  form.value = createInitFormData();
+  modelFormRef.value?.resetFields();
 }
 /** 搜索按钮操作 */
 const handleQuery = () => {
@@ -385,7 +393,7 @@ const handleUpdate = async (row) => {
 /** 删除按钮操作 */
 const handleDelete = async (row) => {
   const modelIds = row.modelId || ids.value;
-  await proxy?.$modal.confirm('是否确认删除参数编号为"' + modelIds + '"的数据项？');
+  await proxy?.$modal.confirm('是否确认删除模型编号为"' + modelIds + '"的数据项？');
   await delModel(modelIds);
   getList();
   proxy?.$modal.msgSuccess("删除成功");
@@ -401,8 +409,15 @@ const handleProcessView = async (row) => {
   reloadIndex.value++;
   // 发送请求，获取 xml
   const res = await getBpmnXml(row.modelId);
-  processXml.value = res.data;
+  processXml.value = res.data || '';
+  processDialog.row = row;
   processDialog.visible = true;
+}
+/** 空流程图预览中的入口：关闭预览并进入设计器 */
+const designFromPreview = () => {
+  const row = processDialog.row;
+  processDialog.visible = false;
+  if (row) handleDesigner(row);
 }
 /** 设计按钮操作 */
 const handleDesigner = async (row) => {
@@ -530,8 +545,8 @@ const onSaveDesigner = async (str) => {
     dialog.visible = true;
     dialog.title = "新增模型";
     form.value = {
-      ...initFormData,
-      modelName: designerForm.form.processName || '新流程',
+      ...createInitFormData(),
+      modelName: designerForm.form.processName || '未命名流程',
       bpmnXml: saveXml,
       aiDependencies: stagedDesign.value,
       category: stagedDesign.value?.categoryCode,
@@ -604,6 +619,11 @@ const beforeCloseDesigner = async (done) => {
     await aiDesignDialogRef.value?.clearMessages?.();
     done();
   };
+  // 快速体验只能看不能存：以预览态直接关闭，不弹「未保存」确认
+  if (demoSession.value) {
+    await closeAndClearSession();
+    return;
+  }
   const current = await modelDesignerRef.value?.getCurrentXml?.();
   if (!designerReady.value || !current || normalizeFlowXml(current) === normalizeFlowXml(persistedBpmnXml.value)) {
     await closeAndClearSession();
@@ -813,5 +833,12 @@ onMounted(async () => {
   to {
     transform: rotate(360deg);
   }
+}
+
+.process-preview-empty {
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

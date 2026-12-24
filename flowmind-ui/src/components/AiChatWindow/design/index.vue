@@ -63,6 +63,7 @@
         v-for="(msg, index) in visibleMessages"
         :key="index"
         :message="msg"
+        @action="handleMessageAction"
       />
       <div v-if="loading" class="message assistant flex gap-3 mb-4" role="status" aria-live="polite">
         <div class="message-avatar flex-shrink-0 flex items-center justify-center text-blue-500">
@@ -178,7 +179,7 @@ import MessageItem from '../assistant/MessageItem.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { activeAiWindow } from '@/utils/aiWindow'
 import { createPreviewApplication } from './previewApplication'
-import { listCategory } from '@/api/workflow/category'
+import { listAllCategory, listCategory } from '@/api/workflow/category'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -257,17 +258,29 @@ const WELCOME_BY_TYPE = {
     '- 「请假审批：员工提交申请，主管审批通过后归档」\n' +
     '- 「采购申请需要会签和驳回修改」\n\n' +
     '也可以让我在现有流程上做局部调整。',
+  // 流程模型（空白画布）：不提示改现有流程，避免与空画布状态矛盾
+  'flow:empty': '您好！我是 **AI 流程模型设计助手**，可以把业务需求转成可运行的 BPMN 流程图。\n\n' +
+    '试着这样描述：\n' +
+    '- 「请假审批：员工提交申请，主管审批通过后归档」\n' +
+    '- 「采购申请需要会签和驳回修改」\n\n' +
+    '当前画布为空，直接描述你要的流程即可生成。',
   form: '您好！我是 **AI 表单设计助手**，可以根据描述生成 v-form-designer 表单。\n\n' +
     '试着这样描述：\n' +
     '- 「差旅报销单：申请人、出差事由、金额、附件」\n' +
     '- 「在表单里加上字段校验和联动」'
 }
 
+const hasExistingFlow = computed(() => {
+  const xml = props.formData?.bpmnXml
+  return typeof xml === 'string' && xml.trim().length > 0
+})
+
 function ensureGreeting() {
   if (messages.value.length) return
-  const key = props.designType === 'flow' && props.mode === 'basic'
+  let key = props.designType === 'flow' && props.mode === 'basic'
     ? 'flow:basic'
     : props.designType
+  if (key === 'flow' && !hasExistingFlow.value) key = 'flow:empty'
   const text = WELCOME_BY_TYPE[key] || WELCOME_BY_TYPE.category
   // 欢迎语是纯前端展示，不在后端 checkpoint 里，标记 local 以便算后端历史条数
   messages.value.push({ role: 'assistant', content: text, local: true })
@@ -300,6 +313,28 @@ let activePrompt = ''
 // 统一维护当前表单数据：AI 更新和外部修改都同步到这里
 const currentFormData = ref({})
 const previewCollapsed = ref(false)
+// 流程基本信息预览里分类显示名称而不是编码
+const categoryNameByCode = ref({})
+
+async function loadCategoryNameMap() {
+  try {
+    const res = await listAllCategory()
+    const rows = res?.data || res?.rows || []
+    const map = {}
+    rows.forEach((item) => {
+      if (item?.code != null) map[String(item.code)] = item.categoryName || String(item.code)
+    })
+    categoryNameByCode.value = map
+  } catch (e) {
+    console.warn('加载流程分类名称失败:', e)
+  }
+}
+
+function formatCategoryValue(value) {
+  if (value === undefined || value === null || value === '') return '未设置'
+  const code = String(value)
+  return categoryNameByCode.value[code] || code
+}
 
 // 监听外部 formData 变化，同步到 currentFormData
 watch(() => props.formData, (newVal) => {
@@ -595,6 +630,7 @@ onMounted(() => {
   // localStorage 没有过期机制，启动时清掉久未使用的会话与版本
   pruneStore()
   restoreSession()
+  loadCategoryNameMap()
 })
 
 watch(ownerId, () => {
@@ -670,6 +706,30 @@ async function refreshBaseline() {
   }
 }
 
+/** 表单基线结构兜底校验：避免把损坏的 widgetList 送到后端被当作服务故障 */
+function findFormBaselineError(baseline) {
+  if (props.designType !== 'form') return ''
+  const widgetList = baseline?.widgetList
+  if (widgetList !== undefined && widgetList !== null && !Array.isArray(widgetList)) {
+    return '当前表单设计数据格式不正确，请刷新页面后重试，或重新生成一份表单。'
+  }
+  if (typeof baseline?.content === 'string' && baseline.content.trim()) {
+    try {
+      const parsed = JSON.parse(baseline.content)
+      if (parsed && parsed.widgetList != null && !Array.isArray(parsed.widgetList)) {
+        return '当前表单设计数据格式不正确，请刷新页面后重试，或重新生成一份表单。'
+      }
+    } catch {
+      return '当前表单设计数据已损坏，请刷新页面后重试，或重新生成一份表单。'
+    }
+  }
+  return ''
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function handleSend(keyEvent) {
   if (keyEvent?.isComposing || !inputText.value.trim() || loading.value || applying.value) return
   const previousPreview = pendingPreview.value
@@ -692,16 +752,41 @@ async function handleSend(keyEvent) {
 
     if (!previousPreview) await refreshBaseline()
     if (requestController.value !== controller) return
-    await designStream(props.designType, {
+    const baseline = getDesignBaseline(previousPreview)
+    const baselineError = findFormBaselineError(baseline)
+    if (baselineError) {
+      showDesignError(baselineError, userInput)
+      return
+    }
+    const payload = {
       user_input: userInput,
-      current_form_data: getDesignBaseline(previousPreview),
+      current_form_data: baseline,
       mode: props.mode,
       thread_id: flowKey.value,
       history_count: forkBackendCount,
       ...(props.leaveDemo && userInput === FLOW_DEMO_PROMPT ? { leave_demo: true } : {})
-    }, event => {
-      if (requestController.value === controller) handleDesignEvent(event, previousPreview, userInput)
-    }, controller.signal)
+    }
+    // 网络层故障（连接失败 / 读流中断 / 无结束事件）自动重试一次，仍失败再交给用户决定
+    let attempt = 0
+    while (true) {
+      try {
+        await designStream(props.designType, payload, event => {
+          if (requestController.value === controller) handleDesignEvent(event, previousPreview, userInput)
+        }, controller.signal)
+        break
+      } catch (error) {
+        if (requestController.value !== controller || error?.name === 'AbortError') return
+        if (error?.retryable && attempt === 0) {
+          attempt += 1
+          progressText.value = '网络波动，正在自动重试一次…'
+          emit('progress', progressText.value)
+          await wait(1000)
+          if (requestController.value !== controller) return
+          continue
+        }
+        throw error
+      }
+    }
   } catch (error) {
     if (requestController.value !== controller || error?.name === 'AbortError') return
     console.error('AI 设计失败:', error)
@@ -769,13 +854,21 @@ function handleDesignEvent(event, previousPreview, userInput) {
 }
 
 function showDesignError(message, userInput) {
-  if (!inputText.value) inputText.value = userInput
   messages.value.push({
     role: 'assistant',
-    content: message || 'AI 服务暂时不可用，请稍后重试。',
-    local: true
+    content: `${message || 'AI 服务暂时不可用，请稍后重试。'}\n\n可修改需求后重新发送，或点击下方「重试」原样再发一次。`,
+    local: true,
+    retryPrompt: userInput || '',
+    actionLabel: userInput ? '重试' : ''
   })
   scrollToBottom()
+}
+
+/** 失败消息上的显式操作：重试（原样再发） */
+function handleMessageAction(msg) {
+  if (loading.value || applying.value || !msg?.retryPrompt) return
+  inputText.value = msg.retryPrompt
+  handleSend()
 }
 
 function scrollToBottom() {
@@ -791,23 +884,34 @@ onBeforeUnmount(() => {
   previewApplication.cancel()
 })
 
-/** 依赖实体提示行：区分「将创建」与「使用已有」，更新场景不再被说成新建 */
+/** 依赖实体提示行：区分「将创建」与「使用已有」；体验模式不承诺保存 */
 const pendingNotices = computed(() => {
   const pending = pendingPreview.value?.pending_entities
   if (!pending) return []
+  const demo = Boolean(props.sessionId)
   const notices = []
   for (const form of pending.forms || []) {
     const fieldCount = form.widgetList?.length || 0
-    notices.push(
-      `保存模型时将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
-    )
+    if (demo) {
+      notices.push(
+        `应用后将在画布中预览表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点；体验模式不会保存到系统`
+      )
+    } else {
+      notices.push(
+        `保存模型时将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
+      )
+    }
   }
   if (pending.category_checked) {
-    notices.push(
-      pending.category_exists
-        ? `将归入已有流程分类「${pending.category_name}」`
-        : `保存模型时将创建流程分类「${pending.category_name}」`
-    )
+    if (demo && !pending.category_exists) {
+      notices.push(`应用后将在画布中预览流程分类「${pending.category_name}」；体验模式不会保存到系统`)
+    } else {
+      notices.push(
+        pending.category_exists
+          ? `将归入已有流程分类「${pending.category_name}」`
+          : `保存模型时将创建流程分类「${pending.category_name}」`
+      )
+    }
   }
   return notices
 })
@@ -829,12 +933,19 @@ const previewChanges = computed(() => {
           ['flow_key', 'modelKey', '流程标识']
         ]
       : []
-  return fields.map(([key, oldKey, label]) => ({
-    key,
-    label,
-    before: formatPreviewValue(previewBaseline.value?.[oldKey] ?? previewBaseline.value?.[key]),
-    after: formatPreviewValue(pendingPreview.value.form_data?.[key])
-  })).filter((field) => field.before !== field.after)
+  return fields.map(([key, oldKey, label]) => {
+    const beforeRaw = previewBaseline.value?.[oldKey] ?? previewBaseline.value?.[key]
+    const afterRaw = pendingPreview.value.form_data?.[key]
+    const format = key === 'code' && props.designType === 'flow'
+      ? formatCategoryValue
+      : formatPreviewValue
+    return {
+      key,
+      label,
+      before: format(beforeRaw),
+      after: format(afterRaw)
+    }
+  }).filter((field) => field.before !== field.after)
 })
 
 function formatPreviewValue(value) {

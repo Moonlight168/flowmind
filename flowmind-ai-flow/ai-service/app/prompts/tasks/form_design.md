@@ -21,6 +21,12 @@
 
 修改表单设置（模型名、引用名、标签宽度/位置/对齐、组件大小、验证规则名、全局函数、全局 CSS）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 不支持 AI 生成，用户要求时说明需在设计器手动设置。
 
+## 组件类型选择
+
+- 字段标签或需求里出现「附件、上传、扫描件、证明材料、照片、图片、证件照」等需要用户上传文件/图片的字段，必须使用 `file-upload`（文档类）或 `picture-upload`（图片类），禁止用 `input`、`textarea` 代替。
+- 上传组件需填写 `uploadTip`、`fileTypes`、`limit`、`fileMaxSize`；`uploadURL` 留空即可。有多类可选时结合业务设置 `multipleSelect`、`required`。
+- 固定选项且不超过 3 个用 `radio`（多选用 `checkbox`）；选项较多或需要筛选/搜索用 `select`；日期用 `date`/`date-range`，时间用 `time`/`time-range`，金额/数量用 `number`，开关用 `switch`，长文本说明用 `textarea`，其余单行文本才用 `input`。
+
 ## VForm3 约束
 
 - 新组件必须包含 `type`、`formItemFlag`、`options.name` 和 `options.label`。

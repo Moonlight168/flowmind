@@ -102,7 +102,9 @@ def _thread_lock(thread_id: str) -> Iterator[None]:
             "会话锁服务暂时不可用，请稍后重试", stage="lock"
         ) from exc
     if not acquired:
-        raise FlowDesignException("请等待上一个请求完成后再发起新请求", stage="lock")
+        raise FlowDesignException(
+            "当前会话已有生成任务正在进行，请等待完成后再试", stage="lock"
+        )
     try:
         yield
     finally:
@@ -151,8 +153,9 @@ def _report_progress(
     def run(state: AppState) -> AppState:
         label = _design_progress_label(state)
         retry = state.get("review_retry_count") or 0
+        # 进度文案不暴露内部重试次数，重试次数只留在校验日志里
         text = (
-            f"正在修正{label}校验问题（第 {retry} 次）"
+            f"正在重新生成{label}变更"
             if phase == "design" and retry
             else message.format(label=label)
         )

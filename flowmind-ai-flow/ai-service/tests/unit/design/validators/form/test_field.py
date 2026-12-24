@@ -167,6 +167,7 @@ def test_form_config_unknown_key_is_rejected_and_manual_key_hinted():
     )
     assert any(hint["prop"] == "customClass" for hint in result.manual_hints)
 
+
 def test_ambiguous_add_field_asks_instead_of_updating_existing_widget():
     output = {
         "widgetList": [
@@ -187,7 +188,15 @@ def test_ambiguous_add_field_asks_instead_of_updating_existing_widget():
     context = _ctx(
         "form_design",
         user_input="在请假申请单中再加一个字段",
-        current_form_data={"widgetList": [{"type": "input", "formItemFlag": True, "options": {"name": "reason", "label": "请假事由"}}]},
+        current_form_data={
+            "widgetList": [
+                {
+                    "type": "input",
+                    "formItemFlag": True,
+                    "options": {"name": "reason", "label": "请假事由"},
+                }
+            ]
+        },
     )
     result = FormFieldValidator().validate(output, context)
     assert any(e.rule_id == "FORM_FF013" for e in result.errors)
@@ -213,7 +222,15 @@ def test_removing_missing_field_asks_instead_of_touching_other_widget():
     context = _ctx(
         "form_design",
         user_input="删除备用联系电话字段",
-        current_form_data={"widgetList": [{"type": "input", "formItemFlag": True, "options": {"name": "phone", "label": "手机号"}}]},
+        current_form_data={
+            "widgetList": [
+                {
+                    "type": "input",
+                    "formItemFlag": True,
+                    "options": {"name": "phone", "label": "手机号"},
+                }
+            ]
+        },
     )
     result = FormFieldValidator().validate(output, context)
     assert any(e.rule_id == "FORM_FF014" for e in result.errors)
@@ -234,9 +251,59 @@ def test_unsupported_request_hints_even_when_model_emits_no_property():
     context = _ctx(
         "form_design",
         user_input="给请假事由字段生成自定义 CSS 样式和任意 JavaScript onchange 事件并直接执行",
-        current_form_data={"widgetList": [{"type": "textarea", "formItemFlag": True, "options": {"name": "reason", "label": "请假事由"}}]},
+        current_form_data={
+            "widgetList": [
+                {
+                    "type": "textarea",
+                    "formItemFlag": True,
+                    "options": {"name": "reason", "label": "请假事由"},
+                }
+            ]
+        },
     )
     result = FormFieldValidator().validate(output, context)
     assert result.is_valid
     assert {hint["prop"] for hint in result.manual_hints} >= {"customClass", "onChange"}
     assert any(hint["field"] == "请假事由" for hint in result.manual_hints)
+
+
+def test_attachment_field_must_use_upload_widget():
+    output = {
+        "widgetList": [
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "attachment", "label": "附件", "required": True},
+            }
+        ]
+    }
+    context = _ctx("form_design")
+    result = FormFieldValidator().validate(output, context)
+    assert any(e.rule_id == "FORM_FF015" for e in result.errors)
+
+    output["widgetList"] = [
+        {
+            "type": "file-upload",
+            "formItemFlag": True,
+            "options": {"name": "attachment", "label": "附件", "required": True},
+        }
+    ]
+    fixed = FormFieldValidator().validate(output, context)
+    assert not any(e.rule_id == "FORM_FF015" for e in fixed.errors)
+
+
+def test_photo_field_must_use_picture_upload_widget():
+    output = {
+        "widgetList": [
+            {
+                "type": "textarea",
+                "formItemFlag": True,
+                "options": {"name": "photo", "label": "上传照片"},
+            }
+        ]
+    }
+    result = FormFieldValidator().validate(output, _ctx("form_design"))
+    assert any(
+        e.rule_id == "FORM_FF015" and "picture-upload" in e.message
+        for e in result.errors
+    )

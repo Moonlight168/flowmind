@@ -2,6 +2,7 @@
 
 from app.design.validators import ValidationError, ValidationResult, ValidatorContext
 from app.graph.nodes.review import (
+    _ask_for_approver,
     _clear_pending_entity_errors,
     _design_clarification,
     _resolve_existing_category,
@@ -159,6 +160,7 @@ def test_missing_form_without_complete_draft_asks_for_input():
     assert message is not None
     assert "没有表单" in message
 
+
 def test_form_missing_field_request_becomes_user_facing_clarification():
     context = _ctx(design_type="form_design", mode="design")
     message = _design_clarification(
@@ -173,10 +175,43 @@ def test_flow_start_missing_form_becomes_friendly_clarification():
         available_forms=[{"formKey": "key_1", "formName": "请假申请表单"}],
     )
     message = _design_clarification(
-        [ValidationError("NODE_N005", "开始节点缺少 form_key，请调用 search_forms 选择表单", element_id="start")],
+        [
+            ValidationError(
+                "NODE_N005",
+                "开始节点缺少 form_key，请调用 search_forms 选择表单",
+                element_id="start",
+            )
+        ],
         context,
     )
     assert message is not None
     assert "form_key" not in message
     assert "search_forms" not in message
     assert "请假申请表单" in message
+
+
+def test_approver_choices_do_not_duplicate_role_suffix():
+    context = _ctx(
+        mode="design",
+        available_roles=[
+            {"roleId": 1, "roleName": "普通角色"},
+            {"roleId": 2, "roleName": "部门经理"},
+        ],
+    )
+    output = {"nodes": [{"id": "approve", "name": "主管审批", "type": "USER_TASK"}]}
+    errors = [
+        ValidationError(
+            "NODE_N004",
+            "审批节点 '主管审批' 缺少办理人",
+            element_id="approve",
+        )
+    ]
+
+    message = _ask_for_approver(errors, output, context)
+
+    assert message is not None
+    assert output["choices"] == [
+        "由流程发起人审批",
+        "由普通角色审批",
+        "由部门经理角色审批",
+    ]

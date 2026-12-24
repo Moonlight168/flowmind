@@ -38,6 +38,14 @@
         </div>
       </div>
     </el-card>
+    <el-dialog v-model="cancelDialogVisible" title="取消确认" width="420px" append-to-body @opened="focusContinueEditing">
+      <p class="cancel-dialog-text">确定要取消编辑吗？可以保存草稿后退出，也可以直接退出。</p>
+      <template #footer>
+        <el-button ref="continueEditingRef" type="primary" plain @click="cancelDialogVisible = false">继续编辑</el-button>
+        <el-button @click="exitWithoutSave">仅退出</el-button>
+        <el-button type="primary" @click="saveDraftAndExit">保存并退出</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -73,6 +81,8 @@ const loadError = ref('');
 const saving = ref(false);
 const draftVersion = ref(null);
 const copiedFromPrevious = ref(false);
+const cancelDialogVisible = ref(false);
+const continueEditingRef = ref(null);
 let initialLoad = 0;
 
 const initData = async () => {
@@ -206,7 +216,21 @@ const saveDraft = async () => {
 
 // 保存草稿并退出
 const saveDraftAndExit = async () => {
-  if (await saveDraft()) proxy.$router.push('/oa/workplace');
+  if (await saveDraft()) {
+    cancelDialogVisible.value = false;
+    proxy.$router.push('/oa/workplace');
+  }
+}
+
+// 仅退出：不保存当前修改
+const exitWithoutSave = () => {
+  cancelDialogVisible.value = false;
+  proxy.$router.push('/oa/workplace');
+}
+
+// 弹窗打开后默认把焦点放在「继续编辑」，避免误触退出
+const focusContinueEditing = () => {
+  continueEditingRef.value?.$el?.focus?.();
 }
 
 // 确认提交
@@ -243,31 +267,9 @@ const confirmReset = () => {
   });
 }
 
-// 确认取消
+// 确认取消：提供「继续编辑 / 仅退出 / 保存并退出」三个明确选项，默认聚焦继续编辑
 const confirmCancel = () => {
-  ElMessageBox.confirm(
-    '确定要取消编辑吗？',
-    '取消确认',
-    {
-      confirmButtonText: '保存并退出',
-      cancelButtonText: '仅退出',
-      type: 'warning',
-      distinguishCancelAndClose: true,
-      closeOnClickModal: false,
-      closeOnPressEscape: false
-    }
-  ).then(() => {
-    // 保存并退出
-    saveDraftAndExit();
-  }).catch(action => {
-    if (action === 'cancel') {
-      // 仅退出
-      proxy.$router.push('/oa/workplace');
-    } else {
-      // 继续编辑（点击关闭按钮或其他情况）
-      // 不执行任何操作，留在当前页面
-    }
-  });
+  cancelDialogVisible.value = true;
 }
 
 watch(() => [route.params.deployId, route.query.definitionId, route.query.draftId, route.query.previousDraftId], initData, { immediate: true });
@@ -278,6 +280,11 @@ watch(() => [route.params.deployId, route.query.definitionId, route.query.draftI
   margin: 15px auto;
   width: 80%;
   padding: 15px;
+}
+
+.cancel-dialog-text {
+  margin: 0;
+  line-height: 1.6;
 }
 
 @media (max-width: 992px) {

@@ -11,7 +11,7 @@ from app.api import generation_quota
 
 @pytest.mark.parametrize(
     ("result", "message"),
-    [(-1, "已有 AI 任务正在生成"), (300, "今日 AI 生成额度已用完")],
+    [(-1, "当前账号同时只能运行一个 AI 任务"), (300, "今日 AI 生成额度已用完")],
 )
 def test_limit_rejects_before_running_model(
     monkeypatch: pytest.MonkeyPatch, result: int, message: str

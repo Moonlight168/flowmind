@@ -72,6 +72,38 @@ def apply_design_operations(
     return result
 
 
+def invalid_form_baseline_message(
+    current_form_data: dict[str, Any] | None,
+) -> str | None:
+    """校验表单基线结构；不合法时返回可直接展示给用户的原因。"""
+    data = current_form_data or {}
+    if not isinstance(data, dict):
+        return "当前表单结构不合法，请刷新页面后重试，或重新生成表单"
+    content = data.get("content")
+    if isinstance(content, str) and content.strip():
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            return "当前表单数据不是合法 JSON，请刷新页面后重试，或重新生成表单"
+        if not isinstance(parsed, dict):
+            return "当前表单结构不合法，请刷新页面后重试，或重新生成表单"
+        widgets = parsed.get("widgetList")
+        form_config = parsed.get("formConfig")
+    elif isinstance(content, dict):
+        widgets = content.get("widgetList")
+        form_config = content.get("formConfig")
+    elif content is not None:
+        return "当前表单结构不合法，请刷新页面后重试，或重新生成表单"
+    else:
+        widgets = data.get("widgetList")
+        form_config = data.get("formConfig")
+    if widgets is not None and not isinstance(widgets, list):
+        return "当前表单字段列表格式不正确，请刷新页面后重试，或重新生成表单"
+    if form_config is not None and not isinstance(form_config, dict):
+        return "当前表单设置格式不正确，请刷新页面后重试，或重新生成表单"
+    return None
+
+
 def normalize_design_baseline(
     design_type: str, baseline: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -84,12 +116,12 @@ def normalize_design_baseline(
         result.setdefault("code", result.get("category", ""))
     if design_type != "form_design":
         return result
+    invalid = invalid_form_baseline_message(result)
+    if invalid:
+        raise ValueError(invalid)
     content = result.get("content")
     if isinstance(content, str) and content.strip():
-        try:
-            form_json = json.loads(content)
-        except json.JSONDecodeError as exc:
-            raise ValueError("当前表单 content 不是合法 JSON") from exc
+        form_json = json.loads(content)
     elif isinstance(content, dict):
         form_json = content
     else:

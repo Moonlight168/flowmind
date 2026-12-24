@@ -161,14 +161,20 @@ def test_leave_demo_repeatedly_fills_missing_bindings(
         assert (done["type"], done["status"]) == ("done", "ready")
         data = done["form_data"]
         task = next(node for node in data["nodes"] if node["type"] == "USER_TASK")
-        assert (task["assignee"], task["candidate_groups"]) == (auth_headers["user_id"], [])
+        assert (task["assignee"], task["candidate_groups"]) == (
+            auth_headers["user_id"],
+            [],
+        )
         xml = etree.fromstring(data["bpmn_xml"].encode())
         task_element = xml.find(".//{*}userTask")
         start_element = xml.find(".//{*}startEvent")
         assert start_element is not None
         assert start_element.get("{http://flowable.org/bpmn}formKey") == "key_42"
         assert task_element is not None
-        assert task_element.get("{http://flowable.org/bpmn}assignee") == auth_headers["user_id"]
+        assert (
+            task_element.get("{http://flowable.org/bpmn}assignee")
+            == auth_headers["user_id"]
+        )
         assert len(xml.findall(".//{*}sequenceFlow")) == 2
 
 
@@ -217,7 +223,11 @@ def test_flow_design_full_chain(chain, monkeypatch):
         "flow_design",
         "设计一个请假审批流程",
         thread_id="test-flow-1",
-        current_form_data={"modelName": "请假审批", "code": "leave", "modelKey": "leave_qa"},
+        current_form_data={
+            "modelName": "请假审批",
+            "code": "leave",
+            "modelKey": "leave_qa",
+        },
         mode="design",
     )
     assert result["intent"] == "success"
@@ -237,10 +247,15 @@ def test_missing_approver_returns_actionable_clarification(chain, monkeypatch) -
     missing = deepcopy(_FLOW_RESULT)
     missing["operations"][0]["nodes"][1].pop("candidate_groups")
     _mock_llm(monkeypatch, [missing])
-    events = list(stream_design_workflow(
-        "flow_design", "设计请假审批流程", "needs-approver",
-        current_form_data={}, mode="design",
-    ))
+    events = list(
+        stream_design_workflow(
+            "flow_design",
+            "设计请假审批流程",
+            "needs-approver",
+            current_form_data={},
+            mode="design",
+        )
+    )
     result = events[-1]
     assert result["status"] == "needs_input"
     assert result["target"] == "node_approve"
@@ -373,10 +388,15 @@ def test_category_design_full_chain(chain, monkeypatch):
 
 
 def test_review_rejects_invalid_then_retry(chain, monkeypatch):
-    """非法输出（START_EVENT 缺 form_key）→ review 失败 → 重跑 design → 通过"""
+    """非法输出（孤立节点/坏连线）→ review 失败 → 重跑 design → 通过"""
     invalid = {
         "nodes": [
-            {"id": "startEvent", "name": "开始", "type": "START_EVENT"},  # 缺 form_key
+            {
+                "id": "startEvent",
+                "name": "开始",
+                "type": "START_EVENT",
+                "form_key": "form1",
+            },
             {
                 "id": "node_approve",
                 "name": "审批",
@@ -421,7 +441,12 @@ def test_review_dead_loop(chain, monkeypatch):
     """连续相同错误会安全失败，且不返回未通过校验的草稿。"""
     invalid = {
         "nodes": [
-            {"id": "startEvent", "name": "开始", "type": "START_EVENT"},  # 缺 form_key
+            {
+                "id": "startEvent",
+                "name": "开始",
+                "type": "START_EVENT",
+                "form_key": "form1",
+            },
             {
                 "id": "node_approve",
                 "name": "审批",

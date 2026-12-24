@@ -472,3 +472,13 @@ def test_update_form_config_operation_merges_changes():
     assert result["formConfig"]["customClass"] == "legacy"
     assert result["formConfig"]["functions"] == "function onLoad(){}"
     assert result["widgetList"][0]["options"]["name"] == "reason"
+
+
+def test_invalid_form_baseline_is_rejected_with_readable_message() -> None:
+    with pytest.raises(ValueError, match="字段列表格式不正确"):
+        normalize_design_baseline(
+            "form_design",
+            {"content": json.dumps({"widgetList": "not-a-list"})},
+        )
+    with pytest.raises(ValueError, match="合法 JSON"):
+        normalize_design_baseline("form_design", {"content": "{broken"})

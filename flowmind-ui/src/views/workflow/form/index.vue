@@ -27,7 +27,7 @@
         </el-row>
       </template>
 
-      <el-table v-loading="loading" :data="formList" @selection-change="handleSelectionChange">
+      <el-table v-loading="loading" :data="formList" :empty-text="loading ? '' : '暂无数据'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="表单主键" align="center" prop="formId" v-if="false" />
         <el-table-column label="表单名称" align="center" prop="formName" />
@@ -77,6 +77,7 @@
           <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
         </div>
         <v-form-designer
+          :key="designerKey"
           ref="vfDesignerRef"
           class="fm-vform-designer"
           :resetFormJson="true"
@@ -159,6 +160,17 @@ const vfDesignerRef = ref(null);
 const vfRenderRef = ref(null);
 const formFormRef = ref();
 const queryFormRef = ref();
+const designerKey = ref(0);
+
+/** 整份替换设计器 JSON 时重建实例：
+ *  vform3 的 setFormJson 会复用旧字段组件，导致「必填--」后红星与旧校验提示残留。 */
+const replaceDesignerJson = (formJson) => {
+  designerKey.value += 1;
+  nextTick(() => {
+    vfDesignerRef.value?.setFormJson?.(formJson);
+    positionDesignerActions();
+  });
+};
 
 const designerConfig = reactive({
   externalLink: false,
@@ -379,9 +391,7 @@ const handleAiFill = (data) => {
   form.value.content = JSON.stringify(formJson);
 
   // 加载到设计器（如设计器已挂载）
-  if (vfDesignerRef.value?.setFormJson) {
-    vfDesignerRef.value.setFormJson(formJson);
-  }
+  replaceDesignerJson(formJson);
   aiPreviewData.value = null;
 };
 
@@ -391,17 +401,15 @@ const handleAiPreview = (data) => {
     widgetList: data?.widgetList || [],
     formConfig: data?.formConfig || {}
   };
-  vfDesignerRef.value?.setFormJson?.(formJson);
+  replaceDesignerJson(formJson);
 };
 
 const discardAiPreview = () => {
   if (!aiPreviewData.value) return;
-  if (vfDesignerRef.value?.setFormJson) {
-    const baseline = form.value.content
-      ? JSON.parse(form.value.content)
-      : { widgetList: [], formConfig: {} };
-    vfDesignerRef.value.setFormJson(baseline);
-  }
+  const baseline = form.value.content
+    ? JSON.parse(form.value.content)
+    : { widgetList: [], formConfig: {} };
+  replaceDesignerJson(baseline);
   aiPreviewData.value = null;
 };
 

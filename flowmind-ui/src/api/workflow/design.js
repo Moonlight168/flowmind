@@ -5,6 +5,8 @@ export function clearDesignState(designType, threadId, mode = 'design') {
   return request({
     url: '/flowmind-ai/design/state/' + designType,
     method: 'delete',
+    // 清会话是收尾动作，失败不打扰用户，由调用方 console 记录
+    silent: true,
     params: { ...(threadId ? { thread_id: threadId } : {}), mode }
   })
 }
@@ -17,6 +19,8 @@ export function rollbackDesignState(designType, data) {
   return request({
     url: '/flowmind-ai/design/state/' + designType + '/rollback',
     method: 'post',
+    // 回退是应用成功后的后台收尾：失败只记控制台，不能再弹「后端接口连接异常」
+    silent: true,
     data
   })
 }

@@ -19,6 +19,7 @@ from app.api.deps import require_auth
 from app.api.generation_quota import limited_events
 from app.core.auth import TokenUser
 from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode, FlowDesignException
+from app.design.operations import invalid_form_baseline_message
 from app.domain.dto import ResponseVO
 from app.domain.dto.design_request import DesignRequestDTO, RollbackRequestDTO
 from app.graph.design_graph import (
@@ -53,6 +54,19 @@ def _sse_response(content: Any) -> StreamingResponse:
     )
 
 
+def _input_error_event(trace_id: str, message: str) -> str:
+    """请求自带的基线数据不合法：返回可理解的输入错误，不伪装成服务故障。"""
+    event = {
+        "type": "error",
+        "status": "error",
+        "error_type": ErrorCode.INVALID_INPUT.value,
+        "retryable": False,
+        "message": message,
+        "trace_id": trace_id,
+    }
+    return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
 def _design_thread_id(
     design_type: str,
     user: TokenUser,
@@ -83,6 +97,12 @@ def _run_design_stream(
     thread_id = _design_thread_id(design_type, current_user, mode, payload.thread_id)
 
     def event_stream():
+        if design_type == "form_design":
+            invalid = invalid_form_baseline_message(payload.current_form_data)
+            if invalid:
+                logger.warning(f"表单设计基线结构不合法: {invalid}")
+                yield _input_error_event(trace_id, invalid)
+                return
         try:
             for event in stream_design_workflow(
                 design_type=design_type,

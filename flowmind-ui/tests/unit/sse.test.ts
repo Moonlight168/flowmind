@@ -63,7 +63,10 @@ describe('postSse', () => {
 
     await expect(
       postSse('/flowmind-ai/chat/stream', {}, vi.fn())
-    ).rejects.toThrow('流式响应意外中断')
+    ).rejects.toMatchObject({
+      message: '网络连接中断，请稍后重试',
+      retryable: true
+    })
     expect(cancel).toHaveBeenCalledOnce()
     expect(releaseLock).toHaveBeenCalledOnce()
   })
@@ -101,7 +104,10 @@ describe('postSse', () => {
     }))
 
     await expect(postSse('/flowmind-ai/design/form', {}, vi.fn()))
-      .rejects.toThrow('流式响应意外中断，请稍后重试')
+      .rejects.toMatchObject({
+        message: '网络连接中断，请稍后重试',
+        retryable: true
+      })
     expect(cancel).toHaveBeenCalledOnce()
     expect(releaseLock).toHaveBeenCalledOnce()
   })

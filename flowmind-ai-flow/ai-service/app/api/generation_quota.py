@@ -92,7 +92,9 @@ def _reserve(active: str, usage: str, lease: str, concurrent: int, daily: int) -
     except redis.RedisError as exc:
         raise HTTPException(503, "暂时无法检查 AI 额度，请稍后重试") from exc
     if result == -1:
-        raise HTTPException(429, "已有 AI 任务正在生成，请等待完成或取消后重试")
+        raise HTTPException(
+            429, "当前账号同时只能运行一个 AI 任务，请等待当前生成完成后再试"
+        )
     if result >= 0:
         raise HTTPException(
             429, "今日 AI 生成额度已用完", headers={"Retry-After": str(result)}

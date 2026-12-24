@@ -48,6 +48,10 @@ _UNSUPPORTED_EVENT_RE = re.compile(
     r"事件属性|onchange|onformcreated|onformmounted|onformdatachange|javascript",
     re.IGNORECASE,
 )
+#: 标签里带这些词说明是上传类字段，不能用普通文本输入框顶替
+_UPLOAD_LABEL_RE = re.compile(r"附件|上传|扫描件|证明材料|证明文件|照片|图片|证件照")
+_IMAGE_UPLOAD_LABEL_RE = re.compile(r"照片|图片|证件照")
+_UPLOAD_WIDGET_TYPES = {"file-upload", "picture-upload"}
 
 
 class FormFieldValidator:
@@ -99,7 +103,32 @@ class FormFieldValidator:
             self._check_field_name(name, seen_names, errors)
         self._check_option_rules(widget_type, name, options, errors, warnings)
         self._check_label_and_flags(widget_type, name, options, errors)
+        self._check_upload_semantics(widget_type, name, options, errors)
         self._check_container(widget_type, widget, errors)
+
+    def _check_upload_semantics(
+        self,
+        widget_type: str,
+        name: str,
+        options: dict,
+        errors: list[ValidationError],
+    ) -> None:
+        """附件/照片类字段必须用上传组件，不能生成为文本框。"""
+        label = str(options.get("label") or "")
+        if not _UPLOAD_LABEL_RE.search(label):
+            return
+        if widget_type in _UPLOAD_WIDGET_TYPES:
+            return
+        expected = (
+            "picture-upload" if _IMAGE_UPLOAD_LABEL_RE.search(label) else "file-upload"
+        )
+        errors.append(
+            ValidationError(
+                "FORM_FF015",
+                f"字段 '{label}' 需要上传文件，组件类型应使用 {expected}，不能用 {widget_type or '文本'}",
+                element_id=name,
+            )
+        )
 
     def _check_field_name(
         self,
@@ -400,9 +429,7 @@ def _label_matches(target: str, labels: list[str]) -> bool:
     )
 
 
-def _find_mentioned_widget(
-    context: ValidatorContext, text: str
-) -> tuple[str, str]:
+def _find_mentioned_widget(context: ValidatorContext, text: str) -> tuple[str, str]:
     widgets = context.current_form_data.get("widgetList") or []
     for widget in iter_widgets(widgets):
         options = widget.get("options") or {}

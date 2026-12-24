@@ -14,6 +14,11 @@
         ]"
         v-html="renderMarkdown(message.content)"
       ></div>
+      <div v-if="message.actionLabel" class="message-action">
+        <el-button link type="primary" size="small" :disabled="message.actionDisabled" @click="$emit('action', message)">
+          {{ message.actionLabel }}
+        </el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -31,6 +36,8 @@ defineProps({
     required: true
   }
 })
+
+defineEmits(['action'])
 </script>
 
 <style lang="scss" scoped>

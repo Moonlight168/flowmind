@@ -16,6 +16,7 @@ from app.config.settings import settings
 from app.core.auth_context import get_auth_token
 from app.core.exceptions import ErrorCode
 from app.design.design_specs import get_spec
+from app.design.error_messages import build_validation_error_message
 from app.design.validators import (
     ValidationError,
     ValidationResult,
@@ -82,10 +83,9 @@ def review_node(state: AppState) -> AppState:
         state["intent"] = "error"
         # 确定性校验失败：优先透出具体校验原因（如"还没有流程分类"），
         # 它比通用文案更能指导用户下一步动作；无具体原因时才退回通用提示
-        first_error = result.errors[0].message if result.errors else None
         design_output["error_type"] = ErrorCode.VALIDATION_FAILED.value
-        design_output["message"] = (
-            first_error or "生成结果反复未通过校验，请调整需求后重试"
+        design_output["message"] = build_validation_error_message(
+            [e.message for e in result.errors]
         )
         design_output["retryable"] = False
         design_output["review"] = {
@@ -421,12 +421,15 @@ def _ask_for_approver(
         {},
     )
     name = node.get("name") or "这个审批节点"
-    roles = dict.fromkeys(
-        role["roleName"] for role in context.available_roles if role.get("roleName")
-    )
+    # 后端角色名本身已带「角色」后缀，统一去掉后再拼一次，避免「普通角色角色」
+    labels: list[str] = []
+    for role in context.available_roles:
+        role_name = str(role.get("roleName") or "").strip()
+        if not role_name:
+            continue
+        label = f"由{role_name.removesuffix('角色')}角色审批"
+        if label not in labels:
+            labels.append(label)
     output["target"] = missing.element_id
-    output["choices"] = [
-        "由流程发起人审批",
-        *(f"由{name}角色审批" for name in list(roles)[:5]),
-    ]
+    output["choices"] = ["由流程发起人审批", *labels[:5]]
     return f"「{name}」这一步由谁审批？可以填写审批人姓名，或选择下面的选项。"

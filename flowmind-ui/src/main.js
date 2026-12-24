@@ -54,6 +54,18 @@ oaRoutes.forEach(route => {
   router.addRoute(route)
 })
 
+// 懒加载页面 chunk 拉取失败（网络瞬断）时自动刷新一次，避免整屏空白
+router.onError((error) => {
+  const message = error?.message || ''
+  if (!/dynamically imported module|Importing a module script failed/i.test(message)) return
+  const key = 'router-chunk-reload-at'
+  const last = Number(sessionStorage.getItem(key) || 0)
+  if (Date.now() - last > 10000) {
+    sessionStorage.setItem(key, String(Date.now()))
+    window.location.reload()
+  }
+})
+
 // 全局方法挂载
 app.config.globalProperties.useDict = useDict
 app.config.globalProperties.download = download
