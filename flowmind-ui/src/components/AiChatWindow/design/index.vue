@@ -244,33 +244,14 @@ const designLabel = computed(() => {
 
 // 首次进入（无历史消息）时展示的固定欢迎语
 const WELCOME_BY_TYPE = {
-  category: '您好！我是 **AI 设计助手**，可以帮您创建和维护流程分类。\n\n' +
-    '试着这样描述：\n' +
-    '- 「创建『费用报销』分类，下设差旅、办公、招待三个子类」\n' +
-    '- 「把『采购管理』下的子类合并，再新增『供应商管理』」\n\n' +
-    '描述越具体，生成越准确。',
+  category: '我是 **AI 分类设计助手**，告诉我分类名称或调整要求，如「新增费用报销分类，下设差旅、办公、招待」。',
   // 流程基本信息：只生成名称、分类、描述
-  'flow:basic': '您好！我是 **AI 流程基本信息助手**，可以根据描述生成流程的名称、分类和描述。\n\n' +
-    '试着这样描述：\n' +
-    '- 「员工请假审批流程，归到人事管理分类」\n' +
-    '- 「采购申请流程，用于供应商采购审批」\n\n' +
-    '生成后点「应用变更」填入基本信息表单。',
+  'flow:basic': '我是 **AI 流程基本信息助手**，描述流程名称或用途即可，如「员工请假审批流程，归入人事管理」。',
   // 流程模型：生成 BPMN 节点与连线
-  flow: '您好！我是 **AI 流程模型设计助手**，可以把业务需求转成可运行的 BPMN 流程图。\n\n' +
-    '试着这样描述：\n' +
-    '- 「请假审批：员工提交申请，主管审批通过后归档」\n' +
-    '- 「采购申请需要会签和驳回修改」\n\n' +
-    '也可以让我在现有流程上做局部调整。',
+  flow: '我是 **AI 流程模型设计助手**，直接描述流程即可，如「请假审批：员工提交，主管审批后归档」；也可以让我调整现有流程。',
   // 流程模型（空白画布）：不提示改现有流程，避免与空画布状态矛盾
-  'flow:empty': '您好！我是 **AI 流程模型设计助手**，可以把业务需求转成可运行的 BPMN 流程图。\n\n' +
-    '试着这样描述：\n' +
-    '- 「请假审批：员工提交申请，主管审批通过后归档」\n' +
-    '- 「采购申请需要会签和驳回修改」\n\n' +
-    '当前画布为空，直接描述你要的流程即可生成。',
-  form: '您好！我是 **AI 表单设计助手**，可以根据描述生成 v-form-designer 表单。\n\n' +
-    '试着这样描述：\n' +
-    '- 「差旅报销单：申请人、出差事由、金额、附件」\n' +
-    '- 「在表单里加上字段校验和联动」'
+  'flow:empty': '我是 **AI 流程模型设计助手**，直接描述要生成的流程即可，如「请假审批：员工提交，主管审批后归档」。',
+  form: '我是 **AI 表单设计助手**，描述表单字段即可，如「差旅报销单：申请人、事由、金额、附件」。'
 }
 
 const hasExistingFlow = computed(() => {
@@ -278,13 +259,17 @@ const hasExistingFlow = computed(() => {
   return typeof xml === 'string' && xml.trim().length > 0
 })
 
-function ensureGreeting() {
-  if (messages.value.length) return
+function getWelcomeText() {
   let key = props.designType === 'flow' && props.mode === 'basic'
     ? 'flow:basic'
     : props.designType
   if (key === 'flow' && !hasExistingFlow.value) key = 'flow:empty'
-  const text = WELCOME_BY_TYPE[key] || WELCOME_BY_TYPE.category
+  return WELCOME_BY_TYPE[key] || WELCOME_BY_TYPE.category
+}
+
+function ensureGreeting() {
+  if (messages.value.length) return
+  const text = getWelcomeText()
   // 欢迎语是纯前端展示，不在后端 checkpoint 里，标记 local 以便算后端历史条数
   messages.value.push({ role: 'assistant', content: text, local: true })
 }
@@ -633,6 +618,16 @@ async function restoreSession() {
     try {
       const state = JSON.parse(saved)
       if (Array.isArray(state.messages)) messages.value = state.messages
+      // 兼容旧缓存：把之前冗长的欢迎语替换为当前简洁版本
+      const first = messages.value[0]
+      if (
+        first?.role === 'assistant' &&
+        first.local &&
+        typeof first.content === 'string' &&
+        first.content.includes('试着这样描述')
+      ) {
+        first.content = getWelcomeText()
+      }
     } catch (e) {
       console.error('恢复聊天记录失败:', e)
     }
