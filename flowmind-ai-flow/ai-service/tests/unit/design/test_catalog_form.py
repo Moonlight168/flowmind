@@ -115,6 +115,16 @@ def test_validate_ai_options_errors_and_manual_hints():
     assert locations["customClass"] == "常见属性 › 自定义 CSS 样式"
 
 
+def test_validation_keys_on_widget_without_validation_are_ignored():
+    errors, hints = validate_ai_options(
+        "rich-editor",
+        {"name": "remark", "validation": "required", "validationHint": "请填写"},
+        "详细备注",
+    )
+    assert errors == []
+    assert hints == []
+
+
 def test_form_config_policy_and_filter():
     errors, hints = validate_form_config(
         {

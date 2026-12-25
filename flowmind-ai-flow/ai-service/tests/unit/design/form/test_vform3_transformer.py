@@ -74,6 +74,27 @@ def test_transformer_refuses_unknown_widget_type():
         )
 
 
+def test_tab_simplified_page_labels_are_preserved():
+    result = transform_to_vform3(
+        {
+            "form_name": "资料登记",
+            "widgetList": [
+                {
+                    "type": "tab",
+                    "formItemFlag": False,
+                    "options": {"name": "tabs"},
+                    "tabs": [
+                        {"title": "基本信息", "widgetList": []},
+                        {"label": "附件材料", "widgetList": []},
+                    ],
+                }
+            ],
+        }
+    )
+    tabs = result["widgetList"][0]["tabs"]
+    assert [tab["options"]["label"] for tab in tabs] == ["基本信息", "附件材料"]
+
+
 def test_tab_nested_widgets_are_preserved():
     nested = {
         "type": "input",
@@ -165,6 +186,7 @@ def test_form_config_only_accepts_supported_ai_fields_without_polluting_current(
     assert config["onFormCreated"] == ""
     assert "unknownKey" not in config
 
+
 def test_grid_implicit_columns_are_normalized_to_grid_col():
     result = transform_to_vform3(
         {
@@ -181,7 +203,10 @@ def test_grid_implicit_columns_are_normalized_to_grid_col():
                                 {
                                     "type": "input",
                                     "formItemFlag": True,
-                                    "options": {"name": "contract_name", "label": "合同名称"},
+                                    "options": {
+                                        "name": "contract_name",
+                                        "label": "合同名称",
+                                    },
                                 }
                             ],
                         }

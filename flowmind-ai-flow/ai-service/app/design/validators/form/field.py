@@ -44,7 +44,20 @@ _FIELD_ACTION_RE = re.compile(
     r"[」”\"']?\s*(?:字段|一栏|项|栏)"
 )
 _UNSUPPORTED_CSS_RE = re.compile(
-    r"自定义\s*css|customclass|css\s*样式", re.IGNORECASE
+    r"自定义\s*(?:css|样式)|自定义\s*(?:class(?:name)?|类名?)|"
+    r"custom\s*class(?:name)?|customclass|css\s*样式",
+    re.IGNORECASE,
+)
+# 最大/最小长度属于高级属性，由用户在设计器手动设置；显式提出时给出手动入口。
+_MAX_LENGTH_REQUEST_RE = re.compile(
+    r"最大长度|最多\s*\d+\s*(?:个)?(?:字|字符)|不超过\s*\d+\s*(?:个)?(?:字|字符)|"
+    r"max\s*length",
+    re.IGNORECASE,
+)
+_MIN_LENGTH_REQUEST_RE = re.compile(
+    r"最小长度|至少\s*\d+\s*(?:个)?(?:字|字符)|不少于\s*\d+\s*(?:个)?(?:字|字符)|"
+    r"min\s*length",
+    re.IGNORECASE,
 )
 _GLOBAL_STYLE_RE = re.compile(
     r"全局\s*css|全局样式|"
@@ -152,10 +165,11 @@ class FormFieldValidator:
         errors: list[ValidationError],
     ) -> None:
         """附件/照片类字段必须用上传组件，不能生成为文本框。"""
+        # 容器标题、说明文字等非输入组件也可能出现“附件/说明”字样，不能按字段校验。
+        if widget_type not in FIELD_TYPES or widget_type in _UPLOAD_WIDGET_TYPES:
+            return
         label = str(options.get("label") or "")
         if not _UPLOAD_LABEL_RE.search(label):
-            return
-        if widget_type in _UPLOAD_WIDGET_TYPES:
             return
         expected = (
             "picture-upload" if _IMAGE_UPLOAD_LABEL_RE.search(label) else "file-upload"
@@ -268,7 +282,9 @@ class FormFieldValidator:
         if widget_type in CONTAINER_TYPES and not _has_valid_children(widget):
             errors.append(
                 ValidationError(
-                    "FORM_FF010", f"容器组件 '{widget_type}' 的嵌套结构不合法"
+                    "FORM_FF010",
+                    f"容器组件 '{widget_type}' 的嵌套结构不合法"
+                    f"（{_container_structure_hint(widget_type)}）",
                 )
             )
 
@@ -375,7 +391,10 @@ def unsupported_form_property_message(
         has_event and bool(re.search(r"(?<![a-z])css(?![a-z])", text, re.IGNORECASE))
     )
     has_global_style = bool(_GLOBAL_STYLE_RE.search(text))
-    if not (has_event or has_custom_css or has_global_style):
+    has_length_limit = bool(
+        _MAX_LENGTH_REQUEST_RE.search(text) or _MIN_LENGTH_REQUEST_RE.search(text)
+    )
+    if not (has_event or has_custom_css or has_global_style or has_length_limit):
         return None
     if skip_if_mixed and _FORM_EVENT_ONLY_BLOCK_RE.search(text):
         return None
@@ -386,6 +405,8 @@ def unsupported_form_property_message(
         targets.append("自定义 CSS 样式")
     if has_global_style:
         targets.append("全局 CSS 或字体颜色")
+    if has_length_limit:
+        targets.append("最大长度或最小长度")
     target = "、".join(targets)
     lines = [
         f"当前不支持由 AI 配置{target}，本次不会修改表单。请在表单设计器中手动设置："
@@ -401,7 +422,25 @@ def unsupported_form_property_message(
         )
     if has_global_style:
         lines.append("- 全局 CSS / 字体颜色：表单设置 › 全局 CSS")
+    if has_length_limit:
+        label = _length_target_label(text)
+        prefix = f"{label}：" if label else ""
+        lines.append(
+            f"- {prefix}高级属性 › 最大长度（maxLength）/ 最小长度（minLength）"
+        )
     return "\n".join(lines)
+
+
+def _length_target_label(text: str) -> str | None:
+    match = re.search(
+        r"(?:把|将|给)?\s*([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_]{0,15}?)"
+        r"(?:字段|组件)?的?\s*(?:最大长度|最小长度|最多|至少|不超过|不少于)",
+        text,
+    )
+    if match is None:
+        return None
+    label = match.group(1).strip()
+    return label or None
 
 
 def _match_form_rename(text: str) -> re.Match[str] | None:
@@ -447,7 +486,8 @@ def _requested_manual_hints(
         return []
     text = context.user_input or ""
     target_label, target_type = _find_mentioned_widget(context, text)
-    hints: list[dict[str, str]] = []
+    output_labels = _labels_from_widgets(output.get("widgetList") or [])
+    hints = _requested_length_hints(text, target_label, target_type, output_labels)
     if _UNSUPPORTED_CSS_RE.search(text):
         form_level = "表单设置" in text or "全局" in text
         hints.append(
@@ -489,6 +529,48 @@ def _requested_manual_hints(
                 }
             )
     return hints
+
+
+def _requested_length_hints(
+    text: str,
+    target_label: str | None,
+    target_type: str | None,
+    labels: list[str] | None = None,
+) -> list[dict[str, str]]:
+    """用户明确要求长度限制时，提示到高级属性手动设置。"""
+    hints: list[dict[str, str]] = []
+    for pattern, prop in (
+        (_MAX_LENGTH_REQUEST_RE, "maxLength"),
+        (_MIN_LENGTH_REQUEST_RE, "minLength"),
+    ):
+        match = pattern.search(text)
+        if not match:
+            continue
+        label = _label_before_position(text, match.start(), labels or [])
+        hints.append(
+            {
+                "field": label or target_label or "组件",
+                "prop": prop,
+                "where": manual_location(target_type or "input", prop),
+            }
+        )
+    return hints
+
+
+def _label_before_position(text: str, position: int, labels: list[str]) -> str | None:
+    """取请求词之前最近出现的字段标签，避免多字段请求只报“组件”。"""
+    best: tuple[int, str] | None = None
+    for label in labels:
+        if not label:
+            continue
+        index = text.lower().rfind(label.lower(), 0, position)
+        if index >= 0 and (best is None or index > best[0]):
+            best = (index, label)
+    if best is not None:
+        return best[1]
+    if labels and len(labels) == 1:
+        return labels[0]
+    return None
 
 
 def _ai_option_sources(output: dict) -> Iterator[tuple[str, str, Any]]:
@@ -599,11 +681,27 @@ def _max_depth(items: list[dict]) -> int:
     return depth
 
 
+def _container_structure_hint(widget_type: str) -> str:
+    return {
+        "grid": "grid 需用 cols 放列，每列是 grid-col",
+        "card": "card 需用 widgetList 放子字段",
+        "tab": "tab 需用 tabs 放各标签页，不要用 widgetList 代替",
+        "table": "table 需用 rows 放行",
+    }.get(widget_type, "请检查子组件结构")
+
+
 def _has_valid_children(widget: dict) -> bool:
     widget_type = widget.get("type")
     if widget_type == "grid":
         return isinstance(widget.get("cols"), list) and all(
-            child.get("type") == "grid-col" for child in widget["cols"]
+            isinstance(child, dict)
+            and (
+                child.get("type") == "grid-col"
+                or (not child.get("type") and isinstance(child.get("widgetList"), list))
+            )
+            for child in widget["cols"]
         )
     child_key = {"card": "widgetList", "tab": "tabs", "table": "rows"}.get(widget_type)
-    return child_key is None or isinstance(widget.get(child_key), list)
+    if child_key is None:
+        return True
+    return isinstance(widget.get(child_key), list)

@@ -329,9 +329,7 @@ def test_attachment_field_must_use_upload_widget():
 
 
 def test_global_css_and_font_color_request_is_explicitly_unsupported():
-    message = unsupported_form_property_message(
-        "表单设置的全局css,字体都改成绿色给我"
-    )
+    message = unsupported_form_property_message("表单设置的全局css,字体都改成绿色给我")
     assert message is not None
     assert "不支持" in message
     assert "全局 CSS 或字体颜色" in message
@@ -354,3 +352,145 @@ def test_photo_field_must_use_picture_upload_widget():
         e.rule_id == "FORM_FF015" and "picture-upload" in e.message
         for e in result.errors
     )
+
+
+def test_container_title_with_attachment_word_is_not_upload_field():
+    output = {
+        "widgetList": [
+            {
+                "type": "tab",
+                "formItemFlag": False,
+                "options": {"name": "tabs"},
+                "tabs": [
+                    {
+                        "title": "附件材料",
+                        "widgetList": [
+                            {
+                                "type": "picture-upload",
+                                "formItemFlag": True,
+                                "options": {
+                                    "name": "id_photo",
+                                    "label": "身份证照片",
+                                },
+                            },
+                            {
+                                "type": "file-upload",
+                                "formItemFlag": True,
+                                "options": {
+                                    "name": "proof_file",
+                                    "label": "证明材料",
+                                },
+                            },
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    result = FormFieldValidator().validate(output, _ctx("form_design"))
+    assert not any(e.rule_id == "FORM_FF015" for e in result.errors)
+
+
+def test_custom_class_with_spaces_is_explicitly_unsupported():
+    message = unsupported_form_property_message("给姓名组件加个自定义class为highlight")
+    assert message is not None
+    assert "不支持" in message
+    assert "自定义 CSS 样式" in message
+    assert "没有识别到" not in message
+
+
+def test_max_length_request_adds_manual_hint_for_named_field():
+    output = {
+        "widgetList": [
+            {
+                "type": "input",
+                "formItemFlag": True,
+                "options": {"name": "name", "label": "姓名"},
+            }
+        ],
+        "operations": [
+            {
+                "op": "update_widget",
+                "widget_name": "name",
+                "changes": {"options": {"placeholder": "请输入姓名"}},
+            }
+        ],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="把姓名最大长度改为20，占位符改为请输入姓名",
+        current_form_data={"widgetList": output["widgetList"]},
+    )
+    result = FormFieldValidator().validate(output, context)
+    assert result.is_valid
+    hint = next(h for h in result.manual_hints if h["prop"] == "maxLength")
+    assert hint["field"] == "姓名"
+    assert hint["where"].startswith("高级属性")
+
+
+def test_pure_max_length_request_is_explicitly_unsupported():
+    message = unsupported_form_property_message("把姓名最大长度改为20")
+    assert message is not None
+    assert "不支持" in message
+    assert "最大长度" in message
+    assert "姓名" in message
+    assert "没有识别到" not in message
+
+
+def test_new_widget_max_length_hint_uses_nearest_field_label():
+    name_widget = {
+        "type": "input",
+        "formItemFlag": True,
+        "options": {"name": "name", "label": "姓名", "required": True},
+    }
+    dept_widget = {
+        "type": "select",
+        "formItemFlag": True,
+        "options": {
+            "name": "dept",
+            "label": "部门",
+            "optionItems": [{"label": "研发部", "value": "rd"}],
+        },
+    }
+    output = {
+        "widgetList": [name_widget, dept_widget],
+        "operations": [
+            {"op": "add_widget", "widget": name_widget},
+            {"op": "add_widget", "widget": dept_widget},
+        ],
+    }
+    context = _ctx(
+        "form_design",
+        user_input="员工报名表：姓名（必填，最多20字）、部门（下拉）",
+        current_form_data={"widgetList": []},
+    )
+    result = FormFieldValidator().validate(output, context)
+    assert result.is_valid
+    hint = next(h for h in result.manual_hints if h["prop"] == "maxLength")
+    assert hint["field"] == "姓名"
+
+
+def test_grid_implicit_columns_are_accepted():
+    output = {
+        "widgetList": [
+            {
+                "type": "grid",
+                "formItemFlag": False,
+                "options": {"name": "grid1"},
+                "cols": [
+                    {
+                        "span": 12,
+                        "widgetList": [
+                            {
+                                "type": "input",
+                                "formItemFlag": True,
+                                "options": {"name": "name", "label": "姓名"},
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    result = FormFieldValidator().validate(output, _ctx("form_design"))
+    assert not any(e.rule_id == "FORM_FF010" for e in result.errors)

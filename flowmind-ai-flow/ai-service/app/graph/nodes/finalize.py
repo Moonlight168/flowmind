@@ -4,7 +4,7 @@ import re
 from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
-from app.design.change_report import build_change_report
+from app.design.change_report import WIDGET_ATTRS, build_change_report
 from app.design.error_messages import build_validation_error_message
 from app.design.form.vform3_transformer import transform_to_vform3
 from app.design.validators.flow.bpmn_xml import build_category, materialize_bpmn
@@ -60,6 +60,18 @@ def finalize_node(state: AppState) -> AppState:
                     report_form_data,
                     report_forms,
                 )
+            if summary in ("未修改字段", "未修改节点"):
+                entity = "表单" if design_type == "form_design" else "流程"
+                final_output = {
+                    "status": "needs_input",
+                    "intent": "success",
+                    "message": f"当前{entity}配置没有变化，请说明要改成什么。",
+                    "operations": [],
+                    "operation_count": 0,
+                    "validation": review,
+                }
+                state["design_output"] = final_output
+                return state
             final_output = {
                 "status": "ready",
                 "intent": "success",
@@ -250,7 +262,12 @@ def _manual_hint_text(review: dict) -> str:
 
 
 _WIDGET_CHANGE_ATTR_RE = re.compile(
-    r"、(?=(?:默认值|必填|占位符|标题|隐藏|只读|禁用|校验规则|选项)\s)"
+    r"、(?=(?:"
+    + "|".join(
+        re.escape(label)
+        for label in sorted(set(WIDGET_ATTRS.values()), key=len, reverse=True)
+    )
+    + r")\s)"
 )
 
 
@@ -299,7 +316,9 @@ def _detail_summary_lines(details: list[dict[str, str]]) -> list[str]:
         label = str(item.get("label") or "").strip()
         detail = str(item.get("detail") or "").strip()
         if action == "update":
-            rows = [segment.strip() for segment in detail.split("；") if segment.strip()]
+            rows = [
+                segment.strip() for segment in detail.split("；") if segment.strip()
+            ]
             for row in rows:
                 if " · " in row:
                     title, changes = row.split(" · ", 1)

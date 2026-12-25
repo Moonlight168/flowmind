@@ -1231,9 +1231,9 @@ function clearMessages() {
 async function confirmClearChat() {
   try {
     await ElMessageBox.confirm(
-      `将放弃本次${designLabel.value}：聊天记录与版本历史都会重置，当前设计不会被保存。`,
-      `放弃本次${designLabel.value}`,
-      { type: 'warning', confirmButtonText: '确认放弃', cancelButtonText: '继续编辑', zIndex: 10000 }
+      `将清空本次${designLabel.value}的聊天记录与版本历史；当前画布中的设计保持不变，但不会自动保存到服务器。`,
+      `清空${designLabel.value}对话`,
+      { type: 'warning', confirmButtonText: '确认清空', cancelButtonText: '继续编辑', zIndex: 10000 }
     )
   } catch (e) {
     return

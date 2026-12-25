@@ -140,6 +140,8 @@ POST /design/form (SSE)
 
 - 按动作分组生成 `message`（一句话摘要）与 `change_details`：每个动作一行 `{action, label, detail}`，`action` 取 `add/update/remove/move/replace` 供前端着色，`detail` 列出受影响的字段 / 节点。
 - 整体替换会给出规模变化（如 `整体替换表单（2 → 5 个字段）`）并列出新内容名称。
+- 展示/操作/容器组件用中文友好名（说明文字、分隔线、提交按钮、标签页），组内含非字段组件时统计单位为「个组件」；`update_form_config` 的表单设置修改（标签宽度/位置/尺寸/规则名等）也进入摘要与明细。
+- 流程节点审批人/角色/部门摘要旧值缺失 `text` 时回退读取 `assignee`/`candidate_users`/`candidate_groups`；更新操作没有实际属性差异时不计入变更，全部操作都无变化时 `finalize` 返回 `needs_input` 且不下发 `form_data`，避免空预览。
 - 表单与流程模型才生成 `change_details`；分类和流程基本信息只改少量文本字段，前端仍按字段 diff 展示。
 - `ready` 只代表「候选结果通过语法与业务校验」，并不等于已写入数据库；前端负责预览、放弃、版本回退与最终保存。
 
@@ -150,7 +152,9 @@ POST /design/form (SSE)
 - **死循环检测**：连续 2 次校验失败的 `rule_id` 集合完全相同，直接返回 `error`，并把第一条具体校验原因透给用户，避免无限重试。
 - **无法重试的问题转追问**：流程没有可用表单（`NODE_N010`）、分类不存在（`FLOW_B001` / `FLOW_B004`）、审批人缺失（`NODE_N004`）等，直接生成面向业务的问题与可选项（例如「这一步由谁审批？」），而不是空转重试。
 - **待创建实体放行**：模型在本轮给出 `new_forms` 草案或分类 `category_name` 时，对应的「引用暂不存在」错误会放行，避免先有鸡还是先有蛋；真正的创建由前端应用变更时完成。
-- **错误反馈模板**：网关类错误使用专用模板解释出线数量与条件要求（`agents/gateway_feedback.md`），其余使用通用反馈（`agents/review_feedback.md`）。
+- **错误反馈模板**：网关类错误使用专用模板解释出线数量与条件要求（`agents/gateway_feedback.md`），其余使用通用反馈（`agents/review_feedback.md`）；最终失败文案经 `design/error_messages.py` 映射为业务句子，去掉「生成结果未通过校验」等内部术语。
+- **生成前确定性预检**：表单上传语义只校验字段组件（容器/展示组件跳过）；自定义 class/样式变体、全局 CSS/字体颜色、最大/最小长度请求直接说明不支持并给手动入口；流程修改/删除不存在的目标节点时返回追问并列出当前节点，不再静默改到相近节点。
+- **高级组件兼容**：`rich-editor` / `cascader` 等不支持校验规则的组件若被模型误带 `validation` / `validationHint`，`form_schema.validate_ai_options` 忽略这两个跨组件键，避免整张表单校验失败。
 
 | 校验器 | 文件 | 适用设计 | 规则号 |
 | --- | --- | --- | --- |
@@ -245,12 +249,12 @@ python -m scripts.run_evaluation flow --case-id flow-leave-long-session
 | 能力表 | 数据来源 | 策略 |
 | --- | --- | --- |
 | 表单组件 `catalog/vform3_widgets.py` | `vform3-builds 3.0.10` 的 `designer.umd.js` 静态快照 | 28 个组件（18 字段 / 6 容器 / 4 展示），116 个 options 键（含默认值与面板归属） |
-| 表单属性 `form_policy.py` | 按设计器三大面板口径 | 常见属性全部 AI 可填（`customClass` 除外）；高级属性与事件属性不生成，提示手动设置；`md/sm/xs/active` 派生；`colspan/rowspan/direction/showFileList` 等组件私有属性可填 |
+| 表单属性 `form_policy.py` | 按设计器三大面板口径 | 常见属性全部 AI 可填（`customClass` 除外）；高级属性（含 `maxLength/minLength`）与事件属性不生成，提示手动设置；`md/sm/xs/active` 派生；`colspan/rowspan/direction/showFileList` 等组件私有属性可填 |
 | 表单设置 | `FORM_CONFIG_DEFAULTS` | 基本属性（`modelName/refName/rulesName/labelWidth/labelPosition/labelAlign/size`）+ `functions` 可填；`cssCode`（全局 CSS / 字体颜色）、`customClass` 与 `onFormCreated/onFormMounted/onFormDataChange` 不支持 |
 | 流程节点 `flow_nodes.py` | 与 `FlowNode` / `FlowEdge` 字段一致性测试约束 | 9 种节点 + 节点 15 字段 + 连线 6 字段，全部允许 AI 生成；未知字段由 `FlowGraphValidator` 报 `NODE_N011` / `EDGE_E010` |
 | 提示词注入 | `form_schema.ai_options_prompt()`、`flow_schema.flow_fields_prompt()` | 构建提示词时自动追加可填字段清单，不再手写组件/属性清单 |
 
-AI 写入不支持的属性时：未知键由 `FormFieldValidator` 报 `FORM_FF011` / `FORM_FF012` 触发重试；高级属性、事件属性、自定义/全局 CSS、字体颜色等已知但不支持生成的键会被忽略，并通过 `manual_hints` → `validation.manual_hints` 与回复文案提示用户在设计器中手动设置。
+AI 写入不支持的属性时：未知键由 `FormFieldValidator` 报 `FORM_FF011` / `FORM_FF012` 触发重试；高级属性（含长度限制）、事件属性、自定义/全局 CSS、字体颜色等已知但不支持生成的键会被忽略，并通过 `manual_hints` → `validation.manual_hints` 与回复文案提示用户在设计器中手动设置；纯长度限制请求和自定义 class 变体由生成前预检直接返回明确不支持说明。
 
 更完整的字段口径见 `private/design/AI_DESIGN_SUPPORT.md`（不进版本库）。
 
@@ -301,6 +305,7 @@ flowmind-ai-flow/
     │   │   ├── history.py             # 多轮历史压缩（LLM 摘要或纯裁剪）
     │   │   ├── operations.py          # 增量操作应用器（flow / form / category / basic）
     │   │   ├── change_report.py       # 变更摘要 message / change_details 生成
+    │   │   ├── error_messages.py      # 校验失败提示的业务化映射
     │   │   ├── tools.py               # 检索工具：search_forms/roles/categories/flow_models
     │   │   ├── catalog/               # 表 B：组件 / 节点属性能力表
     │   │   │   ├── vform3_widgets.py  # 28 个 VForm3 组件、options 默认值、面板归属（静态快照）

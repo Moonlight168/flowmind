@@ -13,15 +13,16 @@ import json
 from collections import Counter
 from typing import Any
 
+from app.design.catalog.vform3_widgets import FIELD_TYPES
 from app.design.operations import find_widget, split_widget_changes
 
 #: 分组：(动作, 摘要模板, 归入本组的操作)
 _GROUPS: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
     "form": [
-        ("add", "新增 {n} 个字段", ("add_widget",)),
-        ("update", "修改 {n} 个字段", ("update_widget",)),
-        ("remove", "删除 {n} 个字段", ("remove_widget",)),
-        ("move", "调整 {n} 个字段位置", ("move_widget",)),
+        ("add", "新增 {n} {unit}", ("add_widget",)),
+        ("update", "修改 {n} {unit}", ("update_widget",)),
+        ("remove", "删除 {n} {unit}", ("remove_widget",)),
+        ("move", "调整 {n} {unit}位置", ("move_widget",)),
     ],
     "flow": [
         ("add", "新增 {n} 个节点", ("add_node",)),
@@ -33,17 +34,102 @@ _GROUPS: dict[str, list[tuple[str, str, tuple[str, ...]]]] = {
     ],
 }
 
-#: 表单组件属性 → 中文名
-_WIDGET_ATTRS = {
-    "defaultValue": "默认值",
-    "required": "必填",
-    "placeholder": "占位符",
+#: 表单组件属性 → 中文名（同时供 finalize 拆分摘要使用）
+WIDGET_ATTRS = {
+    "name": "字段标识",
     "label": "标题",
-    "hidden": "隐藏",
-    "readonly": "只读",
+    "labelAlign": "标签对齐",
+    "defaultValue": "默认值",
+    "placeholder": "占位符",
+    "columnWidth": "栅格宽度",
+    "size": "组件尺寸",
+    "labelWidth": "标签宽度",
+    "labelHidden": "隐藏标题",
     "disabled": "禁用",
+    "hidden": "隐藏",
+    "required": "必填",
+    "requiredHint": "必填提示",
     "validation": "校验规则",
+    "validationHint": "校验提示",
+    "uploadURL": "上传地址",
+    "uploadTip": "上传提示",
+    "withCredentials": "携带凭证",
+    "multipleSelect": "允许多选",
+    "showFileList": "显示文件列表",
+    "limit": "数量限制",
+    "fileMaxSize": "文件大小限制",
+    "fileTypes": "文件类型",
+    "gutter": "栅格间距",
+    "colHeight": "列高度",
+    "rows": "行数",
+    "readonly": "只读",
+    "displayStyle": "显示样式",
+    "buttonStyle": "按钮样式",
+    "border": "边框",
     "optionItems": "选项",
+    "contentHeight": "内容高度",
+    "startPlaceholder": "开始占位符",
+    "endPlaceholder": "结束占位符",
+    "autoFullWidth": "自动撑满宽度",
+    "clearable": "可清空",
+    "editable": "可编辑",
+    "format": "显示格式",
+    "filterable": "可筛选",
+    "allowCreate": "允许创建选项",
+    "remote": "远程数据",
+    "automaticDropdown": "自动展开",
+    "multiple": "多选",
+    "multipleLimit": "最多选择数",
+    "type": "类型",
+    "valueFormat": "值格式",
+    "showStops": "显示刻度",
+    "textContent": "展示内容",
+    "htmlContent": "HTML 内容",
+    "checkStrictly": "父子独立选择",
+    "showAllLevels": "显示全部层级",
+    "span": "列宽",
+    "offset": "偏移",
+    "push": "左推",
+    "pull": "右拉",
+    "responsive": "响应式",
+    "cellWidth": "单元格宽度",
+    "cellHeight": "单元格高度",
+    "colspan": "跨列",
+    "rowspan": "跨行",
+    "showPassword": "显示密码",
+    "direction": "方向",
+    "contentPosition": "标题位置",
+}
+_WIDGET_ATTRS = WIDGET_ATTRS
+
+_WIDGET_TYPE_LABELS = {
+    "static-text": "说明文字",
+    "divider": "分隔线",
+    "button": "按钮",
+    "grid": "栅格布局",
+    "grid-col": "栅格列",
+    "table": "表格布局",
+    "table-cell": "表格单元格",
+    "tab": "标签页",
+    "tab-pane": "标签页",
+    "card": "卡片布局",
+}
+
+_FORM_CONFIG_ATTRS = {
+    "modelName": "表单名称",
+    "refName": "关联名",
+    "rulesName": "验证规则名",
+    "labelWidth": "标签宽度",
+    "labelPosition": "标签位置",
+    "size": "组件尺寸",
+    "labelAlign": "标签对齐",
+    "functions": "全局函数",
+}
+
+_FORM_CONFIG_VALUE_LABELS = {
+    "labelPosition": {"left": "左侧", "right": "右侧", "top": "顶部"},
+    "size": {"small": "小", "default": "默认", "large": "大"},
+    "labelAlign": {"left": "左对齐", "right": "右对齐"},
 }
 
 #: 流程节点属性 → 中文名
@@ -125,6 +211,21 @@ def build_change_report(
                     "detail": f"{old_name or '未命名表单'} → {new_name}",
                 }
             )
+        config_parts = _form_config_change_parts(
+            [op for op in ops if op.get("op") == "update_form_config"],
+            baseline,
+            result,
+        )
+        if config_parts:
+            label = f"修改 {len(config_parts)} 项表单设置"
+            summary_parts.append(label)
+            details.append(
+                {
+                    "action": "update",
+                    "label": label,
+                    "detail": f"表单设置 · {'、'.join(config_parts)}",
+                }
+            )
     for action, template, op_names in _GROUPS[kind]:
         group = [op for op in ops if str(op.get("op") or "") in op_names]
         if not group:
@@ -144,12 +245,21 @@ def build_change_report(
         items = [item for item in items if item]
         if not items:
             continue
-        label = template.format(n=len(items))
+        unit = (
+            _form_group_unit(action, group, old_widgets, result)
+            if kind == "form"
+            else "个字段"
+        )
+        label = template.format(n=len(items), unit=unit)
         summary_parts.append(label)
         details.append(
             {"action": action, "label": label, "detail": separator.join(items)}
         )
-    fallback = "未修改字段" if kind == "form" and ops else "更新设计"
+    fallback = (
+        ("未修改字段" if kind == "form" else "未修改节点")
+        if ops
+        else "更新设计"
+    )
     return "、".join(summary_parts) or fallback, details
 
 
@@ -159,8 +269,10 @@ def _replace_report(
     """整体替换：摘要给出规模变化，明细列出新内容的名称。"""
     if kind == "form":
         old_count = len(_baseline_widgets(baseline))
-        names = [_widget_summary(widget) for widget in result.get("widgetList") or []]
-        unit, op_label = "个字段", "整体替换表单"
+        widgets = result.get("widgetList") or []
+        names = [_widget_summary(widget) for widget in widgets]
+        unit = _form_widgets_unit(widgets)
+        op_label = "整体替换表单"
     else:
         old_count = len(baseline.get("nodes") or [])
         names = [_node_config_summary(node) for node in result.get("nodes") or []]
@@ -262,8 +374,10 @@ def _update_node_item(
             parts.append(
                 f"{_NODE_ATTRS.get(attr, attr)} {_format(old_value)} → {_format(value)}"
             )
+    if not parts:
+        return ""
     label = str(old_node.get("name") or node_id or "?")
-    return f"{label} · {'、'.join(parts)}" if parts else label
+    return f"{label} · {'、'.join(parts)}"
 
 
 def _assignment_change_parts(
@@ -283,21 +397,21 @@ def _assignment_change_parts(
 
     display_name = changes.get("text")
     if new_type == "ROLES":
-        old_value = old_node.get("text") if old_type == "ROLES" else None
+        old_value = _existing_group(old_node, old_type, "ROLES", "candidate_groups")
         new_value = display_name or changes.get(
             "candidate_groups", old_node.get("candidate_groups")
         )
         if old_value != new_value:
             parts.append(f"候选角色 {_format(old_value)} → {_format(new_value)}")
     elif new_type == "DEPTS":
-        old_value = old_node.get("text") if old_type == "DEPTS" else None
+        old_value = _existing_group(old_node, old_type, "DEPTS", "candidate_groups")
         new_value = display_name or changes.get(
             "candidate_groups", old_node.get("candidate_groups")
         )
         if old_value != new_value:
             parts.append(f"候选部门 {_format(old_value)} → {_format(new_value)}")
     elif new_type in {"USERS", "EXPRESSION"}:
-        old_value = old_node.get("text") if old_type == new_type else None
+        old_value = _existing_assignee(old_node, old_type, new_type)
         new_value = (
             display_name
             or changes.get("assignee")
@@ -306,6 +420,25 @@ def _assignment_change_parts(
         if old_value != new_value:
             parts.append(f"审批人 {_format(old_value)} → {_format(new_value)}")
     return parts
+
+
+def _existing_group(
+    old_node: dict[str, Any], old_type: str, expected_type: str, field: str
+) -> Any:
+    if old_type and old_type != expected_type:
+        return None
+    return old_node.get("text") or old_node.get(field)
+
+
+def _existing_assignee(old_node: dict[str, Any], old_type: str, new_type: str) -> Any:
+    """旧节点没有 text 时退回 assignee / candidate_users，避免摘要显示“未设置”。"""
+    if old_type and old_type != new_type:
+        return None
+    return (
+        old_node.get("text")
+        or old_node.get("assignee")
+        or old_node.get("candidate_users")
+    )
 
 
 def _normalize_assignment_type(value: object) -> str:
@@ -354,15 +487,129 @@ def _baseline_widgets(baseline: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _baseline_form_config(baseline: dict[str, Any]) -> dict[str, Any]:
+    config = baseline.get("formConfig")
+    if isinstance(config, dict):
+        return config
+    content = baseline.get("content")
+    if isinstance(content, str) and content.strip():
+        try:
+            content = json.loads(content)
+        except json.JSONDecodeError:
+            return {}
+    if isinstance(content, dict) and isinstance(content.get("formConfig"), dict):
+        return content["formConfig"]
+    return {}
+
+
+def _form_config_change_parts(
+    operations: list[dict[str, Any]],
+    baseline: dict[str, Any],
+    result: dict[str, Any],
+) -> list[str]:
+    if not operations:
+        return []
+    old_config = _baseline_form_config(baseline)
+    new_config = result.get("formConfig")
+    new_config = new_config if isinstance(new_config, dict) else {}
+    parts: list[str] = []
+    seen: set[str] = set()
+    for operation in operations:
+        for key, value in (operation.get("changes") or {}).items():
+            if key in seen or key not in _FORM_CONFIG_ATTRS:
+                continue
+            seen.add(key)
+            final_value = new_config.get(key, value)
+            old_value = old_config.get(key)
+            if old_value == final_value:
+                continue
+            label = _FORM_CONFIG_ATTRS[key]
+            parts.append(
+                f"{label} {_format_form_config_value(key, old_value)} → "
+                f"{_format_form_config_value(key, final_value)}"
+            )
+    return parts
+
+
+def _format_form_config_value(key: str, value: Any) -> str:
+    if value is None or value == "":
+        return "未设置"
+    mapped = _FORM_CONFIG_VALUE_LABELS.get(key, {})
+    return str(mapped.get(str(value), _format(value)))
+
+
 def _find_node(nodes: list[dict[str, Any]], node_id: object) -> dict[str, Any] | None:
     return next((node for node in nodes if node.get("id") == node_id), None)
 
 
+def _is_non_field_widget(widget: dict[str, Any]) -> bool:
+    widget_type = str(widget.get("type") or "").lower()
+    return bool(widget_type) and widget_type not in FIELD_TYPES
+
+
+def _form_widgets_unit(widgets: list[dict[str, Any]]) -> str:
+    """混入展示/布局组件时按“组件”统计；缺类型的旧基线仍按字段处理。"""
+    if any(_is_non_field_widget(widget) for widget in widgets):
+        return "个组件"
+    return "个字段"
+
+
+def _form_group_unit(
+    action: str,
+    group: list[dict[str, Any]],
+    old_widgets: list[dict[str, Any]],
+    result: dict[str, Any],
+) -> str:
+    if action == "add":
+        widgets = [op.get("widget") or {} for op in group]
+    else:
+        final_widgets = result.get("widgetList") or []
+        widgets = []
+        for op in group:
+            widget_name = str(op.get("widget_name") or "")
+            widget = find_widget(final_widgets, widget_name) or find_widget(
+                old_widgets, widget_name
+            )
+            if widget:
+                widgets.append(widget)
+    return _form_widgets_unit(widgets)
+
+
+def _widget_type_label(widget: dict[str, Any]) -> str:
+    return _WIDGET_TYPE_LABELS.get(str(widget.get("type") or "").lower(), "新字段")
+
+
 def _widget_label(widget: dict[str, Any]) -> str:
+    widget_type = str(widget.get("type") or "").lower()
     options = widget.get("options") or {}
-    return str(
-        options.get("label") or options.get("name") or widget.get("type") or "新字段"
-    )
+    label = str(options.get("label") or "").strip()
+    if widget_type == "static-text":
+        content = str(options.get("textContent") or "").strip()
+        return f"说明文字「{_truncate_text(content, 18)}」" if content else "说明文字"
+    if widget_type == "divider":
+        return f"分隔线「{label}」" if label else "分隔线"
+    if widget_type == "button":
+        if not label:
+            return "按钮"
+        return label if label.endswith("按钮") else f"{label}按钮"
+    if widget_type == "tab":
+        titles = []
+        for pane in widget.get("tabs") or []:
+            if not isinstance(pane, dict):
+                continue
+            pane_options = pane.get("options") or {}
+            title = str(
+                pane_options.get("label")
+                or pane.get("label")
+                or pane.get("title")
+                or ""
+            ).strip()
+            if title:
+                titles.append(title)
+        return f"标签页「{'、'.join(titles)}」" if titles else "标签页"
+    if widget_type in {"grid", "table"}:
+        return _widget_type_label(widget)
+    return label or str(options.get("name") or _widget_type_label(widget))
 
 
 def _widget_summary(widget: dict[str, Any]) -> str:
@@ -464,8 +711,14 @@ def _option_items_change_text(before: Any, after: Any) -> str:
     """选项列表只展示实际增删改的标签，避免把整组对象铺进预览。"""
     old_items = before if isinstance(before, list) else []
     new_items = after if isinstance(after, list) else []
-    old_map = {_option_key(item, index): _option_label(item) for index, item in enumerate(old_items)}
-    new_map = {_option_key(item, index): _option_label(item) for index, item in enumerate(new_items)}
+    old_map = {
+        _option_key(item, index): _option_label(item)
+        for index, item in enumerate(old_items)
+    }
+    new_map = {
+        _option_key(item, index): _option_label(item)
+        for index, item in enumerate(new_items)
+    }
     added = [label for key, label in new_map.items() if key not in old_map]
     removed = [label for key, label in old_map.items() if key not in new_map]
     renamed = [

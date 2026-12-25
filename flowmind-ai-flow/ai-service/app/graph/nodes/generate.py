@@ -24,6 +24,7 @@ from app.design.validators.category import (
     missing_category_info_message,
 )
 from app.design.validators.flow.graph import (
+    missing_node_request_message,
     unsupported_flow_automation_message,
     unsupported_flow_boundary_removal_message,
     unsupported_flow_metadata_message,
@@ -96,6 +97,7 @@ def generate_node(state: AppState) -> AppState:
             unsupported_flow_automation_message(user_input)
             or unsupported_flow_boundary_removal_message(user_input)
             or unsupported_flow_metadata_message(user_input)
+            or missing_node_request_message(user_input, current_form_data)
         )
         if clarification:
             state["intent"] = "clarification"

@@ -82,7 +82,7 @@ _EXACT_MESSAGES: dict[str, str] = {
     "widgetList 数组为空": "没有生成任何表单字段",
     "当前系统还没有表单，请先创建表单后再生成流程": "系统里还没有表单，请先创建表单",
     "开始节点缺少 form_key，请调用 search_forms 选择表单": "开始节点还没有绑定申请表单",
-    "生成结果反复未通过校验，请调整需求后重试": "生成结果反复未通过校验，请调整需求后重试",
+    "生成结果反复未通过校验，请调整需求后重试": "生成的配置多次未通过检查，请调整需求后重试",
 }
 
 
@@ -105,7 +105,7 @@ def friendly_validation_error(message: str) -> str:
 
 
 def build_validation_error_message(
-    errors: list[str], fallback: str = "生成结果未通过校验，请调整需求后重试"
+    errors: list[str], fallback: str = "生成的配置还需要调整，请修改需求后重试"
 ) -> str:
     """把一次失败的校验错误列表汇总为面向用户的提示。"""
     reasons: list[str] = []
@@ -117,4 +117,4 @@ def build_validation_error_message(
             break
     if not reasons:
         return fallback
-    return f"生成结果未通过校验：{'；'.join(reasons)}。请调整需求后重试"
+    return f"生成的配置还需要调整：{'；'.join(reasons)}。请修改需求后重试"

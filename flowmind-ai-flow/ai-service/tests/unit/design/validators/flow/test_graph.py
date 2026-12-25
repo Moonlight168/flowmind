@@ -8,6 +8,7 @@ from app.design.validators import (
     FlowGraphValidator,
     ValidatorContext,
 )
+from app.design.validators.flow.graph import missing_node_request_message
 
 
 @pytest.mark.parametrize("assignee", [None, "${INITIATOR}", "${initiator}"])
@@ -72,6 +73,36 @@ def test_node_empty():
     result = FlowGraphValidator().validate({"nodes": []}, _ctx())
     assert not result.is_valid
     assert any(e.rule_id == "NODE_N001" for e in result.errors)
+
+
+def test_missing_node_request_asks_with_existing_nodes():
+    baseline = {
+        "nodes": [
+            {"id": "n0", "name": "研发总监初审", "type": "USER_TASK"},
+            {"id": "n1", "name": "财务预算复核", "type": "USER_TASK"},
+        ]
+    }
+    message = missing_node_request_message("把直属主管审批的审批人改为陈志远", baseline)
+    assert message is not None
+    assert "直属主管审批" in message
+    assert "研发总监初审、财务预算复核" in message
+
+
+def test_existing_node_request_is_allowed():
+    baseline = {
+        "nodes": [
+            {"id": "n0", "name": "研发总监初审", "type": "USER_TASK"},
+            {"id": "n1", "name": "财务预算复核", "type": "USER_TASK"},
+        ]
+    }
+    assert (
+        missing_node_request_message("把研发总监初审的审批人改为陈志远", baseline)
+        is None
+    )
+    assert (
+        missing_node_request_message("在财务预算复核前增加测试影响评估节点", baseline)
+        is None
+    )
 
 
 def test_node_duplicate_id():

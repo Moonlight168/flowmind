@@ -334,7 +334,9 @@ def test_form_option_items_change_summarizes_added_labels_instead_of_dicts():
         {"label": "丧假", "value": "funeral"},
         {"label": "工伤假", "value": "injury"},
     ]
-    baseline = _form_baseline(_widget("leave_type", "请假类型", optionItems=old_options))
+    baseline = _form_baseline(
+        _widget("leave_type", "请假类型", optionItems=old_options)
+    )
     operations = [
         {
             "op": "update_widget",
@@ -366,7 +368,9 @@ def test_form_option_items_change_handles_remove_replace_and_truncate():
         {"label": "工伤假", "value": "injury"},
         {"label": "调休", "value": "compensatory"},
     ]
-    baseline = _form_baseline(_widget("leave_type", "请假类型", optionItems=old_options))
+    baseline = _form_baseline(
+        _widget("leave_type", "请假类型", optionItems=old_options)
+    )
     operations = [
         {
             "op": "update_widget",
@@ -388,7 +392,12 @@ def test_form_long_nested_value_is_compact_and_not_python_dict_repr():
     )
     new_validation = [
         {"required": True, "message": "请假天数不能为空", "trigger": "blur"},
-        {"min": 1, "max": 30, "message": "请假天数需在 1 到 30 天之间", "trigger": "change"},
+        {
+            "min": 1,
+            "max": 30,
+            "message": "请假天数需在 1 到 30 天之间",
+            "trigger": "change",
+        },
     ]
     operations = [
         {
@@ -403,3 +412,170 @@ def test_form_long_nested_value_is_compact_and_not_python_dict_repr():
     assert "默认值 0 → 1" in detail
     assert "{'required'" not in detail
     assert len(detail) <= 120
+
+
+def test_display_widgets_use_friendly_names_and_component_unit():
+    result = {
+        "widgetList": [
+            _widget("project_name", "项目名称"),
+            {
+                "type": "static-text",
+                "formItemFlag": False,
+                "options": {"name": "notice_text", "textContent": "请如实填写评估信息"},
+            },
+            {
+                "type": "divider",
+                "formItemFlag": False,
+                "options": {"name": "divider_line", "label": ""},
+            },
+            {
+                "type": "button",
+                "formItemFlag": False,
+                "options": {"name": "submit_btn", "label": "提交"},
+            },
+        ]
+    }
+    operations = [
+        {"op": "add_widget", "widget": widget} for widget in result["widgetList"]
+    ]
+
+    summary, details = build_change_report("form_design", operations, {}, result)
+
+    assert summary == "新增 4 个组件"
+    assert details == [
+        {
+            "action": "add",
+            "label": "新增 4 个组件",
+            "detail": "项目名称、说明文字「请如实填写评估信息」、分隔线、提交按钮",
+        }
+    ]
+    assert "static_text" not in details[0]["detail"]
+    assert "divider" not in details[0]["detail"]
+
+
+def test_validation_hint_attribute_has_chinese_label():
+    baseline = _form_baseline(_widget("name", "姓名", validationHint=""))
+    operations = [
+        {
+            "op": "update_widget",
+            "widget_name": "name",
+            "changes": {"options": {"validationHint": "最多输入20个字符"}},
+        }
+    ]
+
+    _, details = build_change_report("form_design", operations, baseline, {})
+
+    assert _lines(details) == [
+        "修改 1 个字段：姓名 · 校验提示 未设置 → 最多输入20个字符"
+    ]
+
+
+def test_flow_assignee_update_reads_existing_assignee_when_text_absent():
+    baseline = {
+        "nodes": [
+            {
+                "id": "manager",
+                "type": "USER_TASK",
+                "name": "直属主管审批",
+                "assignee": "12",
+                "data_type": "USERS",
+            }
+        ]
+    }
+    operations = [
+        {
+            "op": "update_node",
+            "node_id": "manager",
+            "changes": {"assignee": "10", "data_type": "USERS"},
+        }
+    ]
+
+    _, details = build_change_report("flow_design", operations, baseline, {})
+
+    assert _lines(details) == ["修改 1 个节点：直属主管审批 · 审批人 12 → 10"]
+
+
+def test_flow_noop_update_is_not_reported_as_change():
+    baseline = {
+        "nodes": [
+            {
+                "id": "director",
+                "type": "USER_TASK",
+                "name": "研发总监初审",
+                "assignee": "10",
+                "data_type": "USERS",
+                "text": "陈志远",
+            }
+        ]
+    }
+    operations = [
+        {
+            "op": "update_node",
+            "node_id": "director",
+            "changes": {"assignee": "10", "data_type": "USERS", "text": "陈志远"},
+        }
+    ]
+
+    assert build_change_report("flow_design", operations, baseline, {}) == (
+        "未修改节点",
+        [],
+    )
+
+
+def test_update_form_config_is_reported_in_summary_and_details():
+    baseline = {
+        "formName": "员工信息登记表",
+        "formConfig": {"labelWidth": 80, "labelPosition": "left"},
+        "widgetList": [_widget("name", "姓名")],
+    }
+    operations = [
+        {
+            "op": "update_form_config",
+            "changes": {
+                "labelWidth": 120,
+                "labelPosition": "top",
+                "size": "small",
+            },
+        }
+    ]
+    result = {
+        "formConfig": {
+            "labelWidth": 120,
+            "labelPosition": "top",
+            "size": "small",
+        }
+    }
+
+    summary, details = build_change_report("form_design", operations, baseline, result)
+
+    assert summary == "修改 3 项表单设置"
+    assert details == [
+        {
+            "action": "update",
+            "label": "修改 3 项表单设置",
+            "detail": (
+                "表单设置 · 标签宽度 80 → 120、标签位置 左侧 → 顶部、"
+                "组件尺寸 未设置 → 小"
+            ),
+        }
+    ]
+
+
+def test_tab_container_summary_uses_pane_titles_not_internal_name():
+    tab = {
+        "type": "tab",
+        "formItemFlag": False,
+        "options": {"name": "tabBasicInfo"},
+        "tabs": [
+            {"title": "基本信息", "widgetList": []},
+            {"label": "附件材料", "widgetList": []},
+        ],
+    }
+    operations = [{"op": "add_widget", "widget": tab}]
+
+    _, details = build_change_report(
+        "form_design", operations, {}, {"widgetList": [tab]}
+    )
+
+    assert _lines(details) == ["新增 1 个组件：标签页「基本信息、附件材料」"]
+    assert "tabBasicInfo" not in _lines(details)[0]

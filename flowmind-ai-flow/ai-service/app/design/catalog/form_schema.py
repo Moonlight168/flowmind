@@ -58,6 +58,9 @@ def build_options(widget_type: str, ai_options: dict[str, Any]) -> dict[str, Any
     return options
 
 
+_IGNORED_CROSS_WIDGET_KEYS = frozenset({"validation", "validationHint"})
+
+
 def validate_ai_options(
     widget_type: str,
     raw_options: Any,
@@ -78,6 +81,9 @@ def validate_ai_options(
     for raw_key in raw_options:
         key = normalize_key(widget_type, raw_key)
         if key not in spec["options"]:
+            # 模型常把校验属性顺手带到不支持该校验的组件上，转换时会忽略；不因此阻断整次生成。
+            if key in _IGNORED_CROSS_WIDGET_KEYS:
+                continue
             errors.append(f"组件 '{widget_type}' 不支持属性 '{raw_key}'")
             continue
         if policy_of(widget_type, key) == MANUAL and key not in seen:

@@ -134,11 +134,13 @@ def _transform_tabs(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """转换 tab 的 tab-pane 列表。"""
     result = []
     for index, tab in enumerate(tabs):
-        options = build_options("tab-pane", tab.get("options") or {})
+        options = dict(tab.get("options") or {})
         if not options.get("name"):
-            options["name"] = f"tab{index + 1}"
+            options["name"] = tab.get("name") or f"tab{index + 1}"
         if not options.get("label"):
-            options["label"] = f"tab {index + 1}"
+            options["label"] = (
+                tab.get("label") or tab.get("title") or f"tab {index + 1}"
+            )
         options["active"] = index == 0
         pane = _base_widget("tab-pane", options, tab.get("id"))
         pane["widgetList"] = [

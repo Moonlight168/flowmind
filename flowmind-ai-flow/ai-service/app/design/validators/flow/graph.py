@@ -44,6 +44,104 @@ _FLOW_METADATA_TARGET_RE = re.compile(
 _FLOW_METADATA_VERB_RE = re.compile(
     r"改成|改为|改叫|修改|更改|调整|设置|设为|换成|换为|重命名|命名"
 )
+_NODE_ATTR_TARGET_RE = re.compile(
+    r"(?:把|将|给|修改|更改|调整|改|设置|设为)\s*(?:节点\s*)?[「“\"']?"
+    r"([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_（）()]{0,30}?)"
+    r"[」”\"']?\s*(?:节点)?\s*(?:的)?"
+    r"(?:审批人|办理人|候选审批人|候选角色|候选用户|候选部门|表单|标题|名称|"
+    r"优先级|到期策略|时限|多实例|任务监听器|执行监听器|扩展属性|分支条件|条件|配置)"
+)
+_NODE_QUOTED_TARGET_RE = re.compile(
+    r"(?:节点|审批节点|任务节点)\s*[「“\"']([^」”\"'\s，,。的]{1,30})[」”\"']"
+)
+_NODE_QUOTED_ACTION_RE = re.compile(
+    r"(?:修改|更改|调整|设置|删除|删掉|移除|去掉|把|将)\s*(?:节点\s*)?"
+    r"[「“\"']([^」”\"'\s，,。的]{1,30})[」”\"']"
+)
+_NODE_DELETE_TARGET_RE = re.compile(
+    r"(?:删除|删掉|移除|去掉)\s*(?:节点\s*)?[「“\"']?"
+    r"([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_（）()]{0,30}?)"
+    r"[」”\"']?\s*(?:节点|审批节点|任务节点)"
+)
+_NODE_BEFORE_DELETE_RE = re.compile(
+    r"(?:把|将)\s*(?:节点\s*)?[「“\"']?"
+    r"([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_（）()]{0,30}?)"
+    r"[」”\"']?\s*(?:节点)?\s*(?:删除|删掉|移除|去掉)"
+)
+_GENERIC_NODE_TARGETS = {
+    "节点",
+    "审批节点",
+    "任务节点",
+    "该节点",
+    "这个节点",
+    "当前节点",
+    "此节点",
+    "所有节点",
+    "全部节点",
+    "每个节点",
+    "某个节点",
+    "新节点",
+    "下一个节点",
+    "上一个节点",
+    "开始",
+    "结束",
+    "开始节点",
+    "结束节点",
+    "开始事件",
+    "结束事件",
+}
+
+
+def missing_node_request_message(
+    user_input: str, current_form_data: dict
+) -> str | None:
+    """用户要修改/删除当前流程不存在的节点时追问，避免模型改到其他节点。"""
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    nodes = [
+        node
+        for node in (current_form_data.get("nodes") or [])
+        if isinstance(node, dict)
+    ]
+    if not nodes:
+        return None
+    names = [
+        str(node.get("name") or "").strip()
+        for node in nodes
+        if str(node.get("name") or "").strip()
+    ]
+    identifiers = {str(node.get("id") or "").strip() for node in nodes}
+    for pattern in (
+        _NODE_ATTR_TARGET_RE,
+        _NODE_QUOTED_TARGET_RE,
+        _NODE_QUOTED_ACTION_RE,
+        _NODE_DELETE_TARGET_RE,
+        _NODE_BEFORE_DELETE_RE,
+    ):
+        for match in pattern.finditer(text):
+            target = match.group(1).strip()
+            if not target or target in _GENERIC_NODE_TARGETS:
+                continue
+            if _node_target_exists(target, names, identifiers):
+                continue
+            current = "、".join(names[:10]) if names else "无"
+            return (
+                f"流程里没有找到「{target}」节点。当前节点有：{current}，"
+                "请确认要调整哪个节点。"
+            )
+    return None
+
+
+def _node_target_exists(target: str, names: list[str], identifiers: set[str]) -> bool:
+    normalized = re.sub(r"\s+", "", target)
+    if target in identifiers or normalized in identifiers:
+        return True
+    for name in names:
+        compact = re.sub(r"\s+", "", name)
+        if normalized == compact or normalized in compact or compact in normalized:
+            return True
+    return False
 
 
 def unsupported_flow_automation_message(user_input: str) -> str | None:
