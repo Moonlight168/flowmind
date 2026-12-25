@@ -1,6 +1,7 @@
 """表单字段与属性能力校验测试。"""
 
 from app.design.validators import FormFieldValidator, ValidatorContext
+from app.design.validators.form.field import unsupported_form_property_message
 
 
 def _ctx(design_type: str = "form_design", **kw) -> ValidatorContext:
@@ -325,6 +326,17 @@ def test_attachment_field_must_use_upload_widget():
     ]
     fixed = FormFieldValidator().validate(output, context)
     assert not any(e.rule_id == "FORM_FF015" for e in fixed.errors)
+
+
+def test_global_css_and_font_color_request_is_explicitly_unsupported():
+    message = unsupported_form_property_message(
+        "表单设置的全局css,字体都改成绿色给我"
+    )
+    assert message is not None
+    assert "不支持" in message
+    assert "全局 CSS 或字体颜色" in message
+    assert "表单设置 › 全局 CSS" in message
+    assert "没有识别到" not in message
 
 
 def test_photo_field_must_use_picture_upload_widget():

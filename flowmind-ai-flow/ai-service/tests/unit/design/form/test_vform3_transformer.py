@@ -134,6 +134,7 @@ def test_form_config_only_accepts_supported_ai_fields_without_polluting_current(
         "formId": 9,
         "formConfig": {
             "customClass": "legacy-class",
+            "cssCode": ".legacy{color:blue}",
             "onFormMounted": "console.log('old')",
             "labelWidth": 80,
         },
@@ -158,7 +159,7 @@ def test_form_config_only_accepts_supported_ai_fields_without_polluting_current(
     assert config["labelWidth"] == 120
     assert config["refName"] == "leaveForm"
     assert config["functions"] == "function onLoad(){}"
-    assert config["cssCode"] == ".box{color:red}"
+    assert config["cssCode"] == ".legacy{color:blue}"
     assert config["customClass"] == "legacy-class"
     assert config["onFormMounted"] == "console.log('old')"
     assert config["onFormCreated"] == ""

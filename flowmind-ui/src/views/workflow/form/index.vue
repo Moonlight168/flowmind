@@ -74,7 +74,7 @@
             <el-button size="small" :aria-pressed="mobileSettingsOpen" @click="toggleMobileSettings">属性</el-button>
           </div>
           <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
-          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
+          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="openSaveDialog">保存</el-button>
         </div>
         <v-form-designer
           :key="designerKey"
@@ -127,7 +127,7 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
+          <el-button type="primary" :loading="formSaving" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
         </div>
       </template>
@@ -161,6 +161,7 @@ const vfRenderRef = ref(null);
 const formFormRef = ref();
 const queryFormRef = ref();
 const designerKey = ref(0);
+const formSaving = ref(false);
 
 /** 整份替换设计器 JSON 时重建实例：
  *  vform3 的 setFormJson 会复用旧字段组件，导致「必填--」后红星与旧校验提示残留。 */
@@ -243,10 +244,10 @@ const getList = async () => {
     loading.value = false;
   }
 }
-/** 取消按钮 */
+/** 取消按钮：只关闭保存弹窗，不能清空当前表单的 formId/formName，否则再次保存会丢名称甚至变成新增 */
 const cancel = () => {
-  reset();
   dialog.visible = false;
+  nextTick(() => formFormRef.value?.clearValidate?.());
 }
 /** 表单重置 */
 const reset = () => {
@@ -334,16 +335,29 @@ const handleDetail = (row) => {
     }
   });
 }
+/** 打开保存弹窗时保留当前表单信息，并清理上一次的校验提示 */
+const openSaveDialog = () => {
+  dialog.title = '保存表单';
+  dialog.visible = true;
+  nextTick(() => formFormRef.value?.clearValidate?.());
+}
 /** 提交表单操作 */
-const submitForm = () => {
+const submitForm = async () => {
+  if (formSaving.value) return;
   if (!vfDesignerRef.value || !vfDesignerRef.value.getFormJson) {
     console.error('v-form-designer component is not available');
     return;
   }
-
-  const formJson = vfDesignerRef.value.getFormJson();
-  form.value.content = JSON.stringify(formJson);
-  nextTick(async () => {
+  try {
+    await formFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  if (formSaving.value) return;
+  formSaving.value = true;
+  try {
+    const formJson = vfDesignerRef.value.getFormJson();
+    form.value.content = JSON.stringify(formJson);
     form.value.formId ? await updateForm(form.value) : await addForm(form.value);
     proxy?.$modal.msgSuccess("操作成功");
     // 设计已落定，本轮 AI 会话结束：清前端记录与后端 checkpoint
@@ -352,7 +366,9 @@ const submitForm = () => {
     skipDesignerCloseConfirm.value = true;
     designer.visible = false;
     getList();
-  })
+  } finally {
+    formSaving.value = false;
+  }
 }
 /** 删除按钮操作 */
 const handleDelete = async (row) => {

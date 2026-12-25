@@ -560,13 +560,17 @@ const onSaveDesigner = async (str) => {
     modelId: designerForm.modelId,
     bpmnXml: saveXml
   }
-  proxy.$modal.confirm('是否将此模型保存为新版本？').then(() => {
-    confirmSave(dataBody, true)
-  }).catch(action => {
+  try {
+    await proxy.$modal.confirm('是否将此模型保存为新版本？', {
+      distinguishCancelAndClose: true
+    })
+    await confirmSave(dataBody, true)
+  } catch (action) {
+    // 取消按钮 = 不新建版本直接保存；右上角关闭/ESC = 放弃保存
     if (action === 'cancel') {
-      confirmSave(dataBody, false)
+      await confirmSave(dataBody, false)
     }
-  })
+  }
 }
 const confirmSave = async (body, newVersion) => {
   if (designerLoading.value) return;

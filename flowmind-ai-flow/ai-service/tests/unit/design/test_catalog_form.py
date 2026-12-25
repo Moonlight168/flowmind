@@ -128,10 +128,11 @@ def test_form_config_policy_and_filter():
     )
     assert any("unknownKey" in error for error in errors)
     hinted = {hint["prop"] for hint in hints}
-    assert hinted == {"customClass", "onFormMounted"}
+    assert hinted == {"cssCode", "customClass", "onFormMounted"}
     filtered = filter_form_config(
         {
             "labelWidth": 100,
+            "cssCode": ".box{color:green}",
             "customClass": "form-red",
             "onFormMounted": "alert(1)",
             "unknownKey": 1,
@@ -145,7 +146,7 @@ def test_form_config_fill_list_matches_policy():
     assert "refName" in FORM_CONFIG_FILLS
     assert "rulesName" in FORM_CONFIG_FILLS
     assert "functions" in FORM_CONFIG_FILLS
-    assert "cssCode" in FORM_CONFIG_FILLS
+    assert "cssCode" not in FORM_CONFIG_FILLS
     assert "customClass" not in FORM_CONFIG_FILLS
 
 

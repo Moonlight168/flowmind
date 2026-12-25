@@ -95,7 +95,7 @@ def validate_ai_options(
 def validate_form_config(
     raw_config: Any,
 ) -> tuple[list[str], list[ManualHint]]:
-    """校验模型修改的表单设置字段，只允许基本属性 + 全局函数 + 全局 CSS。"""
+    """校验模型修改的表单设置字段，只允许基本属性 + 全局函数。"""
     if not isinstance(raw_config, dict):
         return ["formConfig 必须是对象"], []
     errors: list[str] = []
@@ -148,7 +148,7 @@ def ai_options_prompt() -> str:
         "## AI 可填属性清单（自动生成）",
         "",
         "只允许在组件 options 中输出下列键；未列出的属性（高级属性、事件属性、"
-        "自定义 CSS 样式、自定义校验脚本等）不支持 AI 生成，不要输出。",
+        "自定义/全局 CSS 样式、自定义校验脚本等）不支持 AI 生成，不要输出。",
         "",
     ]
     for widget_type in WIDGETS:
@@ -162,7 +162,7 @@ def ai_options_prompt() -> str:
             "用 `update_form_config` 操作修改，可用字段："
             + "、".join(FORM_CONFIG_FILLS)
             + "。",
-            "不支持 AI 生成：customClass、onFormCreated、onFormMounted、onFormDataChange。",
+            "不支持 AI 生成：cssCode、customClass、onFormCreated、onFormMounted、onFormDataChange。",
         ]
     )
     return "\n".join(lines)

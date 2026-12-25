@@ -6,7 +6,7 @@
 - 组件私有属性按语义区分：布局/业务行为（colspan、rowspan、direction、showFileList）
   支持 AI 填写；样式或脚本类（height、customRule、customRuleHint）手动设置；
   派生值（md/sm/xs、active）由转换器自动补全，不由 AI 填；
-- 表单设置：基本属性 + 全局函数 + 全局 CSS 支持；自定义 CSS 样式与表单事件不支持。
+- 表单设置：基本属性 + 全局函数支持；自定义 CSS 样式、全局 CSS/字体颜色与表单事件不支持。
 """
 
 from typing import Any
@@ -47,7 +47,7 @@ _COMPONENT_MANUAL_HINTS: dict[str, str] = {
     "customRuleHint": "自定义校验提示（需手动填写）",
 }
 
-#: 表单设置中允许 AI 填写的字段（基本属性 + 全局函数 + 全局 CSS）
+#: 表单设置中允许 AI 填写的字段（基本属性 + 全局函数）
 FORM_CONFIG_FILLS: tuple[str, ...] = (
     "modelName",
     "refName",
@@ -57,11 +57,11 @@ FORM_CONFIG_FILLS: tuple[str, ...] = (
     "size",
     "labelAlign",
     "functions",
-    "cssCode",
 )
 
 #: 表单设置中必须由用户在设计器手动设置的字段
 FORM_CONFIG_MANUAL: dict[str, str] = {
+    "cssCode": "表单设置 › 全局 CSS",
     "customClass": "表单设置 › 自定义 CSS 样式",
     "onFormCreated": "表单事件设置",
     "onFormMounted": "表单事件设置",

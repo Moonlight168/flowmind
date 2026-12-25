@@ -51,13 +51,15 @@ export default {
   notifyWarning(content) {
     ElNotification.warning(content)
   },
-  // 确认窗体
-  confirm(content) {
-    return ElMessageBox.confirm(content, "系统提示", {
+  // 确认窗体；第二个参数兼容原「标题」调用，也支持直接传 MessageBox 配置
+  confirm(content, titleOrOptions = "系统提示", options = {}) {
+    const hasOptions = titleOrOptions && typeof titleOrOptions === "object";
+    return ElMessageBox.confirm(content, hasOptions ? "系统提示" : titleOrOptions, {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: "warning",
       zIndex: 10000,
+      ...(hasOptions ? titleOrOptions : options),
     })
   },
   // 提交内容

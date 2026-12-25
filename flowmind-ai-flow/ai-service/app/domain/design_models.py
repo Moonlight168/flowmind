@@ -189,7 +189,7 @@ class ReplaceFormOperation(StrictModel):
 
 
 class UpdateFormConfigOperation(StrictModel):
-    """修改表单设置（基本属性 / 全局函数 / 全局 CSS）。"""
+    """修改表单设置（基本属性 / 全局函数）。"""
 
     op: Literal["update_form_config"]
     changes: dict[str, Any]

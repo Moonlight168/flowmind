@@ -19,7 +19,7 @@
 
 修改必填、标题、默认值等字段配置时，使用 `update_widget.changes.options`，例如把字段改为选填应传 `{"options":{"required":false}}`。只提供本轮需要修改的键。
 
-修改表单设置（标签宽度/位置/对齐、组件大小、验证规则名、全局函数、全局 CSS）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。改表单名称使用顶层 `form_name`，不要用 `update_form_config` 伪装改名。`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 及任何事件脚本不支持 AI 生成，用户要求时说明需在「表单设置 › 表单事件设置」或组件属性中手动设置，不要输出空操作。
+修改表单设置（标签宽度/位置/对齐、组件大小、验证规则名、全局函数）时，使用 `update_form_config.changes`，例如 `{"changes":{"labelWidth":100,"functions":"..."}}`。改表单名称使用顶层 `form_name`，不要用 `update_form_config` 伪装改名。`cssCode`（全局 CSS / 字体颜色）、`customClass`、`onFormCreated`、`onFormMounted`、`onFormDataChange` 及任何事件脚本不支持 AI 生成，用户要求时明确说明不支持，并引导到「表单设置 › 全局 CSS」「表单设置 › 自定义 CSS 样式」或「表单设置 › 表单事件设置」手动设置，不要输出空操作。
 - 移动字段必须给出锚点：`move_widget.after_name` 表示移到该字段之后，`move_widget.before_name` 表示移到该字段之前（两者不能同时填写）。用户说“移到最前面/第一位”时，使用 `before_name` 指向当前第一个字段的 `options.name`，不得留空锚点。
 - 修改字段类型优先使用 `update_widget` 修改 `changes.type`（如日期改为 `date`），保持原位置和其他选项；不要随意删除再新增；若确需删除后同名字段重建，必须用 `add_widget.after_name` 指明原位置的锚点字段。
 
@@ -36,7 +36,7 @@
 - radio、checkbox、select、cascader 必须提供非空 `optionItems`。
 - 字段名使用小写字母开头的英文、数字和下划线组合，并在整份表单中唯一。
 - 只使用系统支持的 VForm3 组件和既有结构；不得编造组件属性。
-- 组件 options 只能填写下方「AI 可填属性清单」列出的键；高级属性、事件属性、自定义 CSS 样式、自定义校验脚本不支持 AI 生成，用户要求这些属性时说明需在设计器手动设置，不要输出这些键。
+- 组件 options 只能填写下方「AI 可填属性清单」列出的键；高级属性、事件属性、自定义/全局 CSS 样式、字体颜色、自定义校验脚本不支持 AI 生成，用户要求这些属性时说明不支持并引导在设计器手动设置，不要输出这些键。
 - 校验反馈要求修复时，只修复失败字段，不得顺带重写其他组件。
 
 ## 表单名

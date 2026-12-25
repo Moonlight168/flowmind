@@ -43,7 +43,16 @@ _FIELD_ACTION_RE = re.compile(
     r"[「“\"']?([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_]*?)"
     r"[」”\"']?\s*(?:字段|一栏|项|栏)"
 )
-_UNSUPPORTED_CSS_RE = re.compile(r"自定义\s*css|customclass|css\s*样式", re.IGNORECASE)
+_UNSUPPORTED_CSS_RE = re.compile(
+    r"自定义\s*css|customclass|css\s*样式", re.IGNORECASE
+)
+_GLOBAL_STYLE_RE = re.compile(
+    r"全局\s*css|全局样式|"
+    r"字体(?:颜色|字号|大小|样式|加粗)|"
+    r"字体.{0,8}(?:改成|改为|设为|设成|换成|调成|变).{0,10}"
+    r"(?:色|绿|红|蓝|黑|白|灰)",
+    re.IGNORECASE,
+)
 _FORM_EVENT_SCRIPT_RE = re.compile(
     r"(?:表单(?:创建|加载|挂载|数据变化|提交)(?:后|时|之后)|表单事件).{0,20}"
     r"(?:脚本|代码|回调|执行|运行)|"
@@ -355,26 +364,29 @@ def unsupported_form_script_message(user_input: str) -> str | None:
 def unsupported_form_property_message(
     user_input: str, *, skip_if_mixed: bool = False
 ) -> str | None:
-    """事件属性 / 自定义 CSS 样式不支持 AI 配置，明确告知手动入口。"""
+    """事件属性 / 自定义或全局 CSS / 字体颜色不支持 AI 配置，明确告知手动入口。"""
     text = (user_input or "").strip()
     if not text:
         return None
     has_event = bool(
         _UNSUPPORTED_EVENT_RE.search(text) or _FORM_EVENT_SCRIPT_RE.search(text)
     )
-    has_css = bool(_UNSUPPORTED_CSS_RE.search(text)) or (
+    has_custom_css = bool(_UNSUPPORTED_CSS_RE.search(text)) or (
         has_event and bool(re.search(r"(?<![a-z])css(?![a-z])", text, re.IGNORECASE))
     )
-    if not (has_event or has_css):
+    has_global_style = bool(_GLOBAL_STYLE_RE.search(text))
+    if not (has_event or has_custom_css or has_global_style):
         return None
     if skip_if_mixed and _FORM_EVENT_ONLY_BLOCK_RE.search(text):
         return None
-    if has_event and has_css:
-        target = "事件属性和自定义 CSS 样式"
-    elif has_event:
-        target = "事件属性或事件脚本"
-    else:
-        target = "自定义 CSS 样式"
+    targets: list[str] = []
+    if has_event:
+        targets.append("事件属性或事件脚本")
+    if has_custom_css:
+        targets.append("自定义 CSS 样式")
+    if has_global_style:
+        targets.append("全局 CSS 或字体颜色")
+    target = "、".join(targets)
     lines = [
         f"当前不支持由 AI 配置{target}，本次不会修改表单。请在表单设计器中手动设置："
     ]
@@ -382,11 +394,13 @@ def unsupported_form_property_message(
         lines.append(
             "- 组件事件：组件属性 › 事件属性；表单事件脚本：表单设置 › 表单事件设置"
         )
-    if has_css:
+    if has_custom_css:
         lines.append(
             "- 自定义 CSS 样式：组件属性 › 常见属性 › 自定义 CSS 样式；"
-            "全局样式：表单设置 › 自定义 CSS 样式"
+            "表单设置 › 自定义 CSS 样式"
         )
+    if has_global_style:
+        lines.append("- 全局 CSS / 字体颜色：表单设置 › 全局 CSS")
     return "\n".join(lines)
 
 
@@ -445,6 +459,14 @@ def _requested_manual_hints(
                     if form_level
                     else manual_location(target_type or "input", "customClass")
                 ),
+            }
+        )
+    if _GLOBAL_STYLE_RE.search(text):
+        hints.append(
+            {
+                "field": "表单设置",
+                "prop": "cssCode",
+                "where": form_config_manual_location("cssCode"),
             }
         )
     if _UNSUPPORTED_EVENT_RE.search(text):
