@@ -9,6 +9,14 @@ export function listRole(query) {
   })
 }
 
+// 查询角色下拉选项（登录可读，返回全部角色）
+export function optionselectRole() {
+  return request({
+    url: '/system/role/optionselect',
+    method: 'get'
+  })
+}
+
 // 查询角色详细
 export function getRole(roleId) {
   return request({

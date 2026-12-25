@@ -155,7 +155,7 @@
 </template>
 <script>
 import { listUser, deptTreeSelect } from "@/api/system/user";
-import { listRole } from "@/api/system/role";
+import { optionselectRole } from "@/api/system/role";
 import { Plus, Search, Refresh } from '@element-plus/icons-vue'
 import { uniqBy } from 'lodash'
 
@@ -357,7 +357,7 @@ export default {
     // 查询部门下拉树结构
     getRoleOptions() {
       if (!this.roleOptions || this.roleOptions.length <= 0) {
-        listRole().then(response => this.roleOptions = response.rows);
+        optionselectRole().then(response => this.roleOptions = response.data || []);
       }
     },
     // 查询用户列表
