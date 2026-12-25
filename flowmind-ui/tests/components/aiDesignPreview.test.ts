@@ -24,7 +24,7 @@ vi.mock('@/api/workflow/category', () => ({
   addCategory: vi.fn()
 }))
 vi.mock('@/components/AiChatWindow/assistant/MessageItem.vue', () => ({
-  default: { template: '<span />' }
+  default: { props: ['message'], template: '<span class="message-stub">{{ message.content }}</span>' }
 }))
 
 beforeEach(() => {
@@ -201,5 +201,52 @@ describe('AI 设计窗口应用预览', () => {
     expect(rollbackDesignState).not.toHaveBeenCalled()
     expect(addForm).not.toHaveBeenCalled()
     if (action !== 'unmount') wrapper.unmount()
+  })
+
+  it('放弃预览后把成功消息替换为已放弃提示并持久化，重开不再出现旧结果', async () => {
+    vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
+      onEvent({
+        type: 'done', status: 'ready', message_count: 3,
+        message: '表单「请假申请」：新增 2 个字段',
+        form_data: { form_name: '请假申请', widgetList: [{ type: 'input' }], formConfig: {} }
+      })
+    })
+    const props = {
+      modelValue: true,
+      designType: 'form',
+      sessionId: 'demo_discard',
+      formData: { formName: '', content: JSON.stringify({ widgetList: [], formConfig: {} }) }
+    }
+    const wrapper = mount(DesignWindow, {
+      props,
+      global: { stubs: { AiFloatingWindow: { template: '<div><slot /></div>' } } }
+    })
+    await flushPromises()
+    await wrapper.find('.dialog-footer input').setValue('生成一张请假申请表单')
+    await wrapper.find('.send-button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('新增 2 个字段')
+    await wrapper.findAll('.change-preview__actions button')[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('新增 2 个字段')
+    expect(wrapper.text()).toContain('已放弃本次表单设计变更')
+    const sessionKey = Object.keys(localStorage).find(
+      key => key.startsWith('ai_design_user:42_form_design_demo_discard') && !key.includes('versions')
+    )!
+    expect(JSON.parse(localStorage.getItem(sessionKey)!).messages.some(
+      (message: any) => String(message.content).includes('新增 2 个字段')
+    )).toBe(false)
+    expect(localStorage.getItem(sessionKey)).toContain('已放弃本次表单设计变更')
+    wrapper.unmount()
+
+    const reopened = mount(DesignWindow, {
+      props: { ...props, modelValue: false },
+      global: { stubs: { AiFloatingWindow: { template: '<div><slot /></div>' } } }
+    })
+    await reopened.setProps({ modelValue: true })
+    await flushPromises()
+    expect(reopened.text()).not.toContain('新增 2 个字段')
+    expect(reopened.text()).toContain('已放弃本次表单设计变更')
+    reopened.unmount()
   })
 })

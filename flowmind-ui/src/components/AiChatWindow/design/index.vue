@@ -127,7 +127,7 @@
         </div>
       </dl>
       <div class="change-preview__actions">
-        <el-button :disabled="loading || applying" @click="discardPreview">放弃</el-button>
+        <el-button :disabled="loading || applying" @click="handleDiscardPreview">放弃</el-button>
         <el-button type="primary" :loading="applying" :disabled="loading || applying" @click="applyPreview">应用变更</el-button>
       </div>
       </template>
@@ -300,6 +300,8 @@ const lastBackendCount = ref(null)
 const loading = ref(false)
 const progressText = ref('')
 const pendingPreview = ref(null)
+// 当前候选链里各轮 AI 成功消息在 messages 中的下标；放弃时统一替换，避免残留“新增 N 个字段”
+const previewMessageIndexes = ref([])
 const applying = ref(false)
 const previewApplication = createPreviewApplication(value => {
   applying.value = value
@@ -841,13 +843,19 @@ function handleDesignEvent(event, previousPreview, userInput) {
     if (index >= 0 && index !== currentVersionIndex.value) jumpToVersion(index)
     ElMessage.info(index >= 0 ? (event.message || '已回退到指定版本') : '没有可回退的版本')
   } else if (event.status === 'ready' && event.form_data != null) {
-    if (!previousPreview) previewBaseline.value = cloneData(currentFormData.value)
+    if (!previousPreview) {
+      previewBaseline.value = cloneData(currentFormData.value)
+      previewMessageIndexes.value = []
+    }
     pendingPreview.value = { ...event, continued: Boolean(previousPreview) }
     previewCollapsed.value = false
     emit('preview', event.form_data)
     markPendingEntities()
   }
   if (event.message && event.kind !== 'rollback') {
+    if (event.status === 'ready' && event.form_data != null) {
+      previewMessageIndexes.value.push(messages.value.length)
+    }
     messages.value.push({ role: 'assistant', content: event.message })
   }
   scrollToBottom()
@@ -882,6 +890,12 @@ function scrollToBottom() {
 onBeforeUnmount(() => {
   cancelCurrentRequest()
   previewApplication.cancel()
+  if (pendingPreview.value) {
+    markPreviewResultsDiscarded()
+    pendingPreview.value = null
+    previewBaseline.value = null
+    saveSession()
+  }
 })
 
 /** 依赖实体提示行：区分「将创建」与「使用已有」；体验模式不承诺保存 */
@@ -1095,6 +1109,7 @@ async function applyPreview() {
       }
       pendingPreview.value = null
       previewBaseline.value = null
+      previewMessageIndexes.value = []
       previewCollapsed.value = false
       emit('update:modelValue', false)
     })
@@ -1104,9 +1119,39 @@ async function applyPreview() {
   }
 }
 
+function markPreviewResultsDiscarded() {
+  const indexes = previewMessageIndexes.value.filter(
+    index =>
+      index >= 0 &&
+      index < messages.value.length &&
+      messages.value[index]?.role === 'assistant'
+  )
+  if (indexes.length) {
+    const keep = indexes[indexes.length - 1]
+    messages.value[keep] = {
+      role: 'assistant',
+      content: `已放弃本次${designLabel.value}变更，当前设计保持不变。可继续输入新的需求。`,
+      local: true,
+      discarded: true
+    }
+    for (let i = indexes.length - 2; i >= 0; i -= 1) {
+      messages.value.splice(indexes[i], 1)
+    }
+  }
+  previewMessageIndexes.value = []
+}
+
+function handleDiscardPreview() {
+  if (!pendingPreview.value) return
+  discardPreview()
+  saveSession()
+  scrollToBottom()
+}
+
 function discardPreview() {
   previewApplication.cancel()
   if (!pendingPreview.value) return
+  markPreviewResultsDiscarded()
   if (previewBaseline.value) currentFormData.value = cloneData(previewBaseline.value)
   pendingPreview.value = null
   previewBaseline.value = null
