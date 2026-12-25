@@ -46,7 +46,7 @@ async function openPreview() {
   vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
     onEvent({
       type: 'done', status: 'ready', message_count: 3,
-      message: '已生成流程「研发变更评审流程」变更预览：修改 1 个节点，展开可查看具体改动。',
+      message: '流程「研发变更评审流程」已更新：\n- 测试影响评估：审批人 未设置 → 14',
       form_data: { nodes: [{ id: 'approve' }], bpmn_xml: '' },
       change_details: [{
         label: '修改 1 个节点',
@@ -143,7 +143,7 @@ describe('AI 设计窗口应用预览', () => {
     )!
     const saved = JSON.parse(localStorage.getItem(sessionKey)!)
     const successMessage = saved.messages.find((message: any) => message.role === 'assistant' && message.changeDetails)
-    expect(successMessage.content).toBe('已生成流程「研发变更评审流程」变更预览：修改 1 个节点，展开可查看具体改动。')
+    expect(successMessage.content).toBe('流程「研发变更评审流程」已更新：\n- 测试影响评估：审批人 未设置 → 苏婉清')
     expect(successMessage.changeDetails).toEqual([{
       action: 'update',
       label: '修改 1 个节点',

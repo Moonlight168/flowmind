@@ -74,7 +74,7 @@ def test_success_message_omits_name_when_blank():
 
     message = finalize_node(state)["design_output"]["message"]
 
-    assert message == "已生成表单变更预览：新增 1 个字段，展开可查看具体改动。"
+    assert message == "表单已更新：\n- 新增 1 个字段：申请人"
     assert "「」" not in message
 
 
@@ -95,7 +95,7 @@ def test_success_message_uses_generated_name_and_summarises_changes():
 
     result = finalize_node(state)["design_output"]
 
-    assert result["message"] == "已生成表单「请假申请单」变更预览：新增 1 个字段，展开可查看具体改动。"
+    assert result["message"] == "表单「请假申请单」已更新：\n- 新增 1 个字段：申请人"
     assert result["change_details"] == [
         {"action": "add", "label": "新增 1 个字段", "detail": "申请人"}
     ]
@@ -263,7 +263,7 @@ def test_flow_preview_includes_pending_form_binding_in_target_node_diff():
 
     result = finalize_node(state)["design_output"]
 
-    assert result["message"] == "已生成流程「员工请假审批流程」变更预览：修改 1 个节点，展开可查看具体改动。"
+    assert result["message"] == "流程「员工请假审批流程」已更新：\n- 直属主管审批：表单 未绑定 → 请假审批意见表"
     assert result["change_details"] == [
         {
             "action": "update",
@@ -274,3 +274,78 @@ def test_flow_preview_includes_pending_form_binding_in_target_node_diff():
     assert result["operations"] == [
         {"op": "update_node", "node_id": "manager", "changes": {}}
     ]
+
+
+def test_success_message_summarizes_option_rename_without_full_detail():
+    old_options = [
+        {"label": "年假", "value": "annual"},
+        {"label": "事假", "value": "personal"},
+        {"label": "病假", "value": "sick"},
+        {"label": "调休", "value": "compensatory"},
+    ]
+    new_options = [
+        *old_options,
+        {"label": "婚假", "value": "marriage"},
+        {"label": "产假", "value": "maternity"},
+        {"label": "陪产假", "value": "paternity"},
+        {"label": "丧假", "value": "funeral"},
+        {"label": "工伤假", "value": "injury"},
+    ]
+    old_widgets = [
+        {
+            "type": "select",
+            "formItemFlag": True,
+            "options": {
+                "name": "leave_type",
+                "label": "请假类型",
+                "optionItems": old_options,
+            },
+        },
+        {
+            "type": "number",
+            "formItemFlag": True,
+            "options": {
+                "name": "leave_days",
+                "label": "请假天数",
+                "defaultValue": 0,
+            },
+        },
+    ]
+    new_widgets = [
+        {**old_widgets[0], "options": {**old_widgets[0]["options"], "optionItems": new_options}},
+        {**old_widgets[1], "options": {**old_widgets[1]["options"], "defaultValue": 1}},
+    ]
+    state = {
+        "design_type": "form_design",
+        "mode": "design",
+        "intent": "success",
+        "current_form_data": {"formName": "员工请假申请单", "widgetList": old_widgets},
+        "design_output": {
+            "form_name": "员工请假申请单",
+            "widgetList": new_widgets,
+            "operations": [
+                {
+                    "op": "update_widget",
+                    "widget_name": "leave_type",
+                    "changes": {"options": {"optionItems": new_options}},
+                },
+                {
+                    "op": "update_widget",
+                    "widget_name": "leave_days",
+                    "changes": {"options": {"defaultValue": 1}},
+                },
+            ],
+            "operation_count": 2,
+            "review": {"passed": True, "errors": []},
+        },
+    }
+
+    result = finalize_node(state)["design_output"]
+
+    assert result["message"] == (
+        "表单「员工请假申请单」已更新：\n"
+        "- 请假类型：新增 5 个选项\n"
+        "- 请假天数：默认值 0 → 1"
+    )
+    assert "展开" not in result["message"]
+    assert "婚假" not in result["message"]

@@ -1,5 +1,6 @@
 """Convert validated design state into the public response contract."""
 
+import re
 from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
@@ -64,7 +65,7 @@ def finalize_node(state: AppState) -> AppState:
                 "intent": "success",
                 "form_data": form_data,
                 "message": _success_message(
-                    design_type, mode, form_data, summary, bool(details)
+                    design_type, mode, form_data, summary, details
                 )
                 + _manual_hint_text(review),
                 "operations": operations,
@@ -248,12 +249,84 @@ def _manual_hint_text(review: dict) -> str:
     return "\n\n以下属性不支持 AI 生成，请在设计器中手动设置：\n" + "\n".join(lines)
 
 
+_WIDGET_CHANGE_ATTR_RE = re.compile(
+    r"、(?=(?:默认值|必填|占位符|标题|隐藏|只读|禁用|校验规则|选项)\s)"
+)
+
+
+def _truncate_summary_text(text: str, limit: int = 100) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _summarize_option_part(part: str) -> str:
+    inner = part.removeprefix("选项").strip()
+    summaries: list[str] = []
+    for segment in re.split(r"[，,]", inner):
+        match = re.match(r"(新增|删除|修改)\s*(.+)", segment.strip())
+        if not match:
+            continue
+        action, raw_labels = match.groups()
+        labels = [label.strip() for label in raw_labels.split("、") if label.strip()]
+        if not labels:
+            continue
+        if len(labels) == 1:
+            summaries.append(f"{action}选项「{labels[0]}」")
+        else:
+            summaries.append(f"{action} {len(labels)} 个选项")
+    if summaries:
+        return "，".join(summaries)
+    return _truncate_summary_text(part, 36)
+
+
+def _summarize_change_text(changes: str) -> str:
+    """把字段改动压成一句人能扫读的摘要，完整标签列表留给详情展开。"""
+    parts: list[str] = []
+    for part in _WIDGET_CHANGE_ATTR_RE.split(changes):
+        part = part.strip()
+        if not part:
+            continue
+        if part.startswith("选项 "):
+            parts.append(_summarize_option_part(part))
+        else:
+            parts.append(_truncate_summary_text(part, 36))
+    return "、".join(parts) if parts else _truncate_summary_text(changes, 60)
+
+
+def _detail_summary_lines(details: list[dict[str, str]]) -> list[str]:
+    lines: list[str] = []
+    for item in details:
+        action = str(item.get("action") or "")
+        label = str(item.get("label") or "").strip()
+        detail = str(item.get("detail") or "").strip()
+        if action == "update":
+            rows = [segment.strip() for segment in detail.split("；") if segment.strip()]
+            for row in rows:
+                if " · " in row:
+                    title, changes = row.split(" · ", 1)
+                    lines.append(
+                        f"{title.strip()}：{_summarize_change_text(changes.strip())}"
+                    )
+                elif label and len(rows) == 1:
+                    lines.append(f"{label}：{row}")
+                else:
+                    lines.append(row)
+        elif detail:
+            lines.append(f"{label}：{detail}" if label else detail)
+        elif label:
+            lines.append(label)
+    lines = [_truncate_summary_text(line) for line in lines]
+    if len(lines) > 5:
+        extra = len(lines) - 5
+        lines = [*lines[:5], f"另有 {extra} 项改动"]
+    return lines
+
+
 def _success_message(
     design_type: str,
     mode: str,
     form_data: dict,
     summary: str,
-    has_details: bool = False,
+    details: list[dict[str, str]] | None = None,
 ) -> str:
     if design_type == "category_design":
         return (
@@ -270,8 +343,10 @@ def _success_message(
     )
     prefix = f"{entity}「{name}」" if name else entity
     if not summary:
-        return f"已生成{prefix}变更预览"
+        return f"{prefix}已更新"
     if summary == "未修改字段":
-        return f"{prefix}没有检测到需要应用的改动"
-    hint = "，展开可查看具体改动" if has_details else ""
-    return f"已生成{prefix}变更预览：{summary}{hint}。"
+        return f"{prefix}没有检测到需要应用的改动。"
+    lines = _detail_summary_lines(details or [])
+    if lines:
+        return f"{prefix}已更新：\n" + "\n".join(f"- {line}" for line in lines)
+    return f"{prefix}已更新：{summary}。"

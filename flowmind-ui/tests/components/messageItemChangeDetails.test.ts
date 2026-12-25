@@ -29,7 +29,9 @@ describe('AI 回复变更详情', () => {
 
     const toggle = wrapper.find('.message-change-details__toggle')
     const body = () => wrapper.find('.message-change-details__body')
+    expect(toggle.text()).toContain('变更详情')
     expect(toggle.text()).toContain('展开详情')
+    expect(wrapper.find('.message-change-details__group').classes()).toContain('is-update')
     expect(body().element.style.display).toBe('none')
 
     await toggle.trigger('click')

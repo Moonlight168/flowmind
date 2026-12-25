@@ -874,7 +874,13 @@ function handleDesignEvent(event, previousPreview, userInput) {
     markPendingEntities()
   }
   if (event.message && event.kind !== 'rollback') {
-    const assistantMessage = { role: 'assistant', content: event.message }
+    const assistantMessage = {
+      role: 'assistant',
+      content: resolveAssignmentReferences(event.message, {
+        users: previewUsers.value,
+        roles: previewRoles.value
+      })
+    }
     if (event.status === 'ready' && event.form_data != null) {
       if (event.change_details?.length) {
         assistantMessage.changeDetails = formatChangeDetailGroups(event.change_details)

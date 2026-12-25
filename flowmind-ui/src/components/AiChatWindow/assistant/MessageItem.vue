@@ -21,14 +21,17 @@
           :aria-expanded="detailsExpanded"
           @click="detailsExpanded = !detailsExpanded"
         >
-          <span>{{ detailsExpanded ? '收起详情' : '展开详情' }}</span>
-          <el-icon :class="{ 'is-expanded': detailsExpanded }"><ArrowDown /></el-icon>
+          <span class="message-change-details__toggle-title">变更详情</span>
+          <span class="message-change-details__toggle-action">
+            {{ detailsExpanded ? '收起详情' : '展开详情' }}
+            <el-icon :class="{ 'is-expanded': detailsExpanded }"><ArrowDown /></el-icon>
+          </span>
         </button>
         <div v-show="detailsExpanded" class="message-change-details__body">
           <div
             v-for="(group, groupIndex) in message.changeDetails"
             :key="groupIndex"
-            class="message-change-details__group"
+            :class="['message-change-details__group', `is-${group.action || 'update'}`]"
           >
             <div v-if="group.label" class="message-change-details__label">{{ group.label }}</div>
             <div
@@ -73,25 +76,60 @@ defineEmits(['action'])
 
 <style lang="scss" scoped>
 .message-change-details {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid #e4e7ed;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
   font-size: 12px;
   line-height: 1.55;
-  color: #4b5563;
+  color: #606266;
 }
 
 .message-change-details__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: #f8fafc;
+  color: #303133;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+
+  &:hover {
+    background: #f2f6fc;
+    color: #409eff;
+  }
+}
+
+.message-change-details__toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+
+  &::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    border-radius: 2px;
+    background: #409eff;
+  }
+}
+
+.message-change-details__toggle-action {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 0;
-  border: none;
-  background: transparent;
-  color: #4f6ef7;
+  color: #409eff;
   font-size: 12px;
-  cursor: pointer;
-
-  &:hover {
-    color: #3b5bdb;
-  }
+  white-space: nowrap;
 
   .el-icon {
     transition: transform 0.18s ease;
@@ -103,31 +141,37 @@ defineEmits(['action'])
 }
 
 .message-change-details__body {
-  margin-top: 4px;
-  padding: 8px 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: #fafafa;
+  padding: 10px 12px;
+  border-top: 1px solid #ebeef5;
+  background: #fff;
+}
+
+.message-change-details__group {
+  padding-left: 8px;
+  border-left: 2px solid #c0c4cc;
+
+  &.is-add { border-left-color: #67c23a; }
+  &.is-update { border-left-color: #e6a23c; }
+  &.is-remove { border-left-color: #f56c6c; }
+  &.is-move { border-left-color: #c0c4cc; }
+  &.is-replace { border-left-color: #409eff; }
 }
 
 .message-change-details__group + .message-change-details__group {
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed #e5e7eb;
 }
 
 .message-change-details__label {
-  margin-bottom: 3px;
-  color: #374151;
+  margin-bottom: 4px;
+  color: #303133;
   font-weight: 600;
 }
 
 .message-change-details__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
-  align-items: baseline;
-  color: #4b5563;
+  grid-template-columns: minmax(80px, 110px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
 
   &.is-plain {
     display: block;
@@ -135,12 +179,12 @@ defineEmits(['action'])
 }
 
 .message-change-details__title {
-  color: #111827;
+  color: #303133;
   font-weight: 500;
-  white-space: nowrap;
 }
 
 .message-change-details__text {
+  color: #606266;
   overflow-wrap: anywhere;
 }
 
