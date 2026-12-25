@@ -176,7 +176,7 @@ POST /design/form (SSE)
 - 前端传入的 `content` 可能是 JSON 字符串或对象，`normalize_design_baseline` 统一展开为 `widgetList` + `formConfig`；`form/widget_tree.py` 负责递归遍历容器（栅格、表格、标签页等）内的嵌套组件。
 - `design/form/vform3_transformer.py` 把 AI 的简化表单结构变换成完整 VForm3 JSON：组件默认值来自 `catalog/vform3_widgets.py` 的静态快照（28 个组件、116 个 options 键），只覆盖 AI 支持生成的属性；`md/sm/xs/active` 等派生字段由转换器计算。
 - 常见属性除 `customClass` 外均可由 AI 填写；高级属性与事件属性不生成，检测到时忽略并写入 `manual_hints`，`finalize` 会把「哪个字段的哪个属性，请在哪个面板手动设置」追加到回复末尾。
-- 表单设置支持 `modelName` / `refName` / `rulesName` / `labelWidth` / `labelPosition` / `labelAlign` / `size` + 全局 `functions` + 全局 `cssCode`；不支持 `customClass` 与 `onFormCreated` / `onFormMounted` / `onFormDataChange`。
+- 表单设置支持 `modelName` / `refName` / `rulesName` / `labelWidth` / `labelPosition` / `labelAlign` / `size` + 全局 `functions`；不支持 `cssCode`（全局 CSS / 字体颜色）、`customClass` 与 `onFormCreated` / `onFormMounted` / `onFormDataChange`。
 - 未识别键由 `FormFieldValidator` 报 `FORM_FF011` / `FORM_FF012` 触发重试；`VForm3Validator` 检查最终文档可 JSON 序列化且结构可被设计器消费。
 
 ### 7. 流式响应
@@ -246,11 +246,11 @@ python -m scripts.run_evaluation flow --case-id flow-leave-long-session
 | --- | --- | --- |
 | 表单组件 `catalog/vform3_widgets.py` | `vform3-builds 3.0.10` 的 `designer.umd.js` 静态快照 | 28 个组件（18 字段 / 6 容器 / 4 展示），116 个 options 键（含默认值与面板归属） |
 | 表单属性 `form_policy.py` | 按设计器三大面板口径 | 常见属性全部 AI 可填（`customClass` 除外）；高级属性与事件属性不生成，提示手动设置；`md/sm/xs/active` 派生；`colspan/rowspan/direction/showFileList` 等组件私有属性可填 |
-| 表单设置 | `FORM_CONFIG_DEFAULTS` | 基本属性（`modelName/refName/rulesName/labelWidth/labelPosition/labelAlign/size`）+ `functions` + `cssCode` 可填；`customClass` 与 `onFormCreated/onFormMounted/onFormDataChange` 不支持 |
+| 表单设置 | `FORM_CONFIG_DEFAULTS` | 基本属性（`modelName/refName/rulesName/labelWidth/labelPosition/labelAlign/size`）+ `functions` 可填；`cssCode`（全局 CSS / 字体颜色）、`customClass` 与 `onFormCreated/onFormMounted/onFormDataChange` 不支持 |
 | 流程节点 `flow_nodes.py` | 与 `FlowNode` / `FlowEdge` 字段一致性测试约束 | 9 种节点 + 节点 15 字段 + 连线 6 字段，全部允许 AI 生成；未知字段由 `FlowGraphValidator` 报 `NODE_N011` / `EDGE_E010` |
 | 提示词注入 | `form_schema.ai_options_prompt()`、`flow_schema.flow_fields_prompt()` | 构建提示词时自动追加可填字段清单，不再手写组件/属性清单 |
 
-AI 写入不支持的属性时：未知键由 `FormFieldValidator` 报 `FORM_FF011` / `FORM_FF012` 触发重试；高级属性、事件属性、自定义 CSS 等已知但不支持生成的键会被忽略，并通过 `manual_hints` → `validation.manual_hints` 与回复文案提示用户在设计器中手动设置。
+AI 写入不支持的属性时：未知键由 `FormFieldValidator` 报 `FORM_FF011` / `FORM_FF012` 触发重试；高级属性、事件属性、自定义/全局 CSS、字体颜色等已知但不支持生成的键会被忽略，并通过 `manual_hints` → `validation.manual_hints` 与回复文案提示用户在设计器中手动设置。
 
 更完整的字段口径见 `private/design/AI_DESIGN_SUPPORT.md`（不进版本库）。
 
