@@ -352,6 +352,44 @@ def unsupported_form_script_message(user_input: str) -> str | None:
     )
 
 
+def unsupported_form_property_message(
+    user_input: str, *, skip_if_mixed: bool = False
+) -> str | None:
+    """事件属性 / 自定义 CSS 样式不支持 AI 配置，明确告知手动入口。"""
+    text = (user_input or "").strip()
+    if not text:
+        return None
+    has_event = bool(
+        _UNSUPPORTED_EVENT_RE.search(text) or _FORM_EVENT_SCRIPT_RE.search(text)
+    )
+    has_css = bool(_UNSUPPORTED_CSS_RE.search(text)) or (
+        has_event and bool(re.search(r"(?<![a-z])css(?![a-z])", text, re.IGNORECASE))
+    )
+    if not (has_event or has_css):
+        return None
+    if skip_if_mixed and _FORM_EVENT_ONLY_BLOCK_RE.search(text):
+        return None
+    if has_event and has_css:
+        target = "事件属性和自定义 CSS 样式"
+    elif has_event:
+        target = "事件属性或事件脚本"
+    else:
+        target = "自定义 CSS 样式"
+    lines = [
+        f"当前不支持由 AI 配置{target}，本次不会修改表单。请在表单设计器中手动设置："
+    ]
+    if has_event:
+        lines.append(
+            "- 组件事件：组件属性 › 事件属性；表单事件脚本：表单设置 › 表单事件设置"
+        )
+    if has_css:
+        lines.append(
+            "- 自定义 CSS 样式：组件属性 › 常见属性 › 自定义 CSS 样式；"
+            "全局样式：表单设置 › 自定义 CSS 样式"
+        )
+    return "\n".join(lines)
+
+
 def _match_form_rename(text: str) -> re.Match[str] | None:
     for pattern in _FORM_RENAME_PATTERNS:
         match = pattern.search(text)

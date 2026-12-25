@@ -317,3 +317,89 @@ def test_form_replace_preview_summarizes_required_and_options():
     )
 
     assert details[0]["detail"] == "审批意见（必填）、审批结论（2个选项）"
+
+
+def test_form_option_items_change_summarizes_added_labels_instead_of_dicts():
+    old_options = [
+        {"label": "年假", "value": "annual"},
+        {"label": "事假", "value": "personal"},
+        {"label": "病假", "value": "sick"},
+        {"label": "调休", "value": "compensatory"},
+    ]
+    new_options = [
+        *old_options,
+        {"label": "婚假", "value": "marriage"},
+        {"label": "产假", "value": "maternity"},
+        {"label": "陪产假", "value": "paternity"},
+        {"label": "丧假", "value": "funeral"},
+        {"label": "工伤假", "value": "injury"},
+    ]
+    baseline = _form_baseline(_widget("leave_type", "请假类型", optionItems=old_options))
+    operations = [
+        {
+            "op": "update_widget",
+            "widget_name": "leave_type",
+            "changes": {"options": {"optionItems": new_options}},
+        }
+    ]
+
+    _, details = build_change_report("form_design", operations, baseline, {})
+
+    assert _lines(details) == [
+        "修改 1 个字段：请假类型 · 选项 新增 婚假、产假、陪产假、丧假、工伤假"
+    ]
+
+
+def test_form_option_items_change_handles_remove_replace_and_truncate():
+    old_options = [
+        {"label": "年假", "value": "annual"},
+        {"label": "事假", "value": "personal"},
+        {"label": "病假", "value": "sick"},
+    ]
+    new_options = [
+        {"label": "年假", "value": "annual"},
+        {"label": "年休假", "value": "annualized"},
+        {"label": "婚假", "value": "marriage"},
+        {"label": "产假", "value": "maternity"},
+        {"label": "陪产假", "value": "paternity"},
+        {"label": "丧假", "value": "funeral"},
+        {"label": "工伤假", "value": "injury"},
+        {"label": "调休", "value": "compensatory"},
+    ]
+    baseline = _form_baseline(_widget("leave_type", "请假类型", optionItems=old_options))
+    operations = [
+        {
+            "op": "update_widget",
+            "widget_name": "leave_type",
+            "changes": {"options": {"optionItems": new_options}},
+        }
+    ]
+
+    _, details = build_change_report("form_design", operations, baseline, {})
+    detail = _lines(details)[0]
+    assert "{'label'" not in detail
+    assert "删除 事假、病假" in detail
+    assert "新增 年休假、婚假、产假、陪产假、丧假、工伤假 等7项" in detail
+
+
+def test_form_long_nested_value_is_compact_and_not_python_dict_repr():
+    baseline = _form_baseline(
+        _widget("leave_days", "请假天数", defaultValue=0, validation=[])
+    )
+    new_validation = [
+        {"required": True, "message": "请假天数不能为空", "trigger": "blur"},
+        {"min": 1, "max": 30, "message": "请假天数需在 1 到 30 天之间", "trigger": "change"},
+    ]
+    operations = [
+        {
+            "op": "update_widget",
+            "widget_name": "leave_days",
+            "changes": {"options": {"defaultValue": 1, "validation": new_validation}},
+        }
+    ]
+
+    _, details = build_change_report("form_design", operations, baseline, {})
+    detail = _lines(details)[0]
+    assert "默认值 0 → 1" in detail
+    assert "{'required'" not in detail
+    assert len(detail) <= 120

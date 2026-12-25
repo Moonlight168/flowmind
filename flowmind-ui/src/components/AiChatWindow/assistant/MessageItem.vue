@@ -14,6 +14,35 @@
         ]"
         v-html="renderMarkdown(message.content)"
       ></div>
+      <div v-if="message.changeDetails?.length" class="message-change-details">
+        <button
+          type="button"
+          class="message-change-details__toggle"
+          :aria-expanded="detailsExpanded"
+          @click="detailsExpanded = !detailsExpanded"
+        >
+          <span>{{ detailsExpanded ? '收起详情' : '展开详情' }}</span>
+          <el-icon :class="{ 'is-expanded': detailsExpanded }"><ArrowDown /></el-icon>
+        </button>
+        <div v-show="detailsExpanded" class="message-change-details__body">
+          <div
+            v-for="(group, groupIndex) in message.changeDetails"
+            :key="groupIndex"
+            class="message-change-details__group"
+          >
+            <div v-if="group.label" class="message-change-details__label">{{ group.label }}</div>
+            <div
+              v-for="(row, rowIndex) in group.rows"
+              :key="rowIndex"
+              class="message-change-details__row"
+              :class="{ 'is-plain': !row.title }"
+            >
+              <span v-if="row.title" class="message-change-details__title">{{ row.title }}</span>
+              <span class="message-change-details__text">{{ row.changes }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
       <div v-if="message.actionLabel" class="message-action">
         <el-button link type="primary" size="small" :disabled="message.actionDisabled" @click="$emit('action', message)">
           {{ message.actionLabel }}
@@ -24,11 +53,13 @@
 </template>
 
 <script setup>
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { ref } from 'vue'
+import { ArrowDown, ChatDotRound } from '@element-plus/icons-vue'
 import useUserStore from '@/store/modules/user'
 import { renderMarkdown } from '@/utils/markdown'
 
 const userStore = useUserStore()
+const detailsExpanded = ref(false)
 
 defineProps({
   message: {
@@ -41,6 +72,78 @@ defineEmits(['action'])
 </script>
 
 <style lang="scss" scoped>
+.message-change-details {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+.message-change-details__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+  color: #4f6ef7;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    color: #3b5bdb;
+  }
+
+  .el-icon {
+    transition: transform 0.18s ease;
+  }
+
+  .el-icon.is-expanded {
+    transform: rotate(180deg);
+  }
+}
+
+.message-change-details__body {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.message-change-details__group + .message-change-details__group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e5e7eb;
+}
+
+.message-change-details__label {
+  margin-bottom: 3px;
+  color: #374151;
+  font-weight: 600;
+}
+
+.message-change-details__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+  color: #4b5563;
+
+  &.is-plain {
+    display: block;
+  }
+}
+
+.message-change-details__title {
+  color: #111827;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.message-change-details__text {
+  overflow-wrap: anywhere;
+}
+
 // Markdown 内容样式
 .markdown-content {
   word-break: break-word;

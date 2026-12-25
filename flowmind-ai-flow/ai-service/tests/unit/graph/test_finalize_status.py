@@ -74,7 +74,7 @@ def test_success_message_omits_name_when_blank():
 
     message = finalize_node(state)["design_output"]["message"]
 
-    assert message == "表单：新增 1 个字段"
+    assert message == "已生成表单变更预览：新增 1 个字段，展开可查看具体改动。"
     assert "「」" not in message
 
 
@@ -95,7 +95,7 @@ def test_success_message_uses_generated_name_and_summarises_changes():
 
     result = finalize_node(state)["design_output"]
 
-    assert result["message"] == "表单「请假申请单」：新增 1 个字段"
+    assert result["message"] == "已生成表单「请假申请单」变更预览：新增 1 个字段，展开可查看具体改动。"
     assert result["change_details"] == [
         {"action": "add", "label": "新增 1 个字段", "detail": "申请人"}
     ]
@@ -263,7 +263,7 @@ def test_flow_preview_includes_pending_form_binding_in_target_node_diff():
 
     result = finalize_node(state)["design_output"]
 
-    assert result["message"] == "流程「员工请假审批流程」：修改 1 个节点"
+    assert result["message"] == "已生成流程「员工请假审批流程」变更预览：修改 1 个节点，展开可查看具体改动。"
     assert result["change_details"] == [
         {
             "action": "update",

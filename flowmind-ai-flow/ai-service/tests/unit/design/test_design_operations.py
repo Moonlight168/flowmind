@@ -629,3 +629,85 @@ def test_invalid_form_baseline_is_rejected_with_readable_message() -> None:
         )
     with pytest.raises(ValueError, match="合法 JSON"):
         normalize_design_baseline("form_design", {"content": "{broken"})
+
+
+@pytest.mark.parametrize(
+    "user_input, needles",
+    [
+        ("事件属性帮我配置和css", ["不支持", "事件属性", "自定义 CSS 样式", "手动设置"]),
+        ("css样式", ["不支持", "自定义 CSS 样式", "手动设置"]),
+        ("表单事件脚本", ["不支持", "表单事件设置"]),
+    ],
+)
+def test_generate_explains_unsupported_form_properties_without_llm(
+    monkeypatch, user_input: str, needles: list[str]
+) -> None:
+    def run_agent(**kwargs):
+        raise AssertionError("不支持的表单属性请求不应调用 LLM 生成")
+
+    monkeypatch.setattr(generate_module, "run_react_agent", run_agent)
+    state = {
+        "messages": [HumanMessage(content=user_input)],
+        "design_type": "form_design",
+        "mode": "design",
+        "current_form_data": {
+            "formName": "员工请假申请单",
+            "widgetList": [
+                {
+                    "type": "textarea",
+                    "formItemFlag": True,
+                    "options": {"name": "reason", "label": "请假事由"},
+                }
+            ],
+        },
+        "review_retry_count": 0,
+    }
+
+    result = generate_module.generate_node(state)
+
+    assert result["intent"] == "clarification"
+    message = result["design_output"]["message"]
+    assert "没有识别到" not in message
+    for needle in needles:
+        assert needle in message
+
+
+def test_empty_form_generation_with_unsupported_property_explains_manual_setting(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        generate_module,
+        "run_react_agent",
+        lambda **kwargs: {"operations": []},
+    )
+    monkeypatch.setattr(
+        generate_module,
+        "discriminate_intent",
+        lambda *args, **kwargs: Intent(kind="design"),
+    )
+    state = {
+        "messages": [
+            HumanMessage(content="给请假事由字段设置onChange事件，并把标题改成请假原因")
+        ],
+        "design_type": "form_design",
+        "mode": "design",
+        "current_form_data": {
+            "formName": "员工请假申请单",
+            "widgetList": [
+                {
+                    "type": "textarea",
+                    "formItemFlag": True,
+                    "options": {"name": "reason", "label": "请假事由"},
+                }
+            ],
+        },
+        "review_retry_count": 0,
+    }
+
+    result = generate_module.generate_node(state)
+
+    assert result["intent"] == "clarification"
+    message = result["design_output"]["message"]
+    assert "不支持" in message
+    assert "事件属性" in message
+    assert "没有识别到" not in message

@@ -835,6 +835,15 @@ function getDesignBaseline(preview) {
   return baseline
 }
 
+function formatChangeDetailGroups(details) {
+  if (!Array.isArray(details)) return []
+  return details.map((item) => ({
+    action: item?.action || '',
+    label: item?.label || '',
+    rows: formatChangeDetails(item)
+  }))
+}
+
 function handleDesignEvent(event, previousPreview, userInput) {
   if (event.type === 'progress') {
     progressText.value = event.message
@@ -865,10 +874,14 @@ function handleDesignEvent(event, previousPreview, userInput) {
     markPendingEntities()
   }
   if (event.message && event.kind !== 'rollback') {
+    const assistantMessage = { role: 'assistant', content: event.message }
     if (event.status === 'ready' && event.form_data != null) {
+      if (event.change_details?.length) {
+        assistantMessage.changeDetails = formatChangeDetailGroups(event.change_details)
+      }
       previewMessageIndexes.value.push(messages.value.length)
     }
-    messages.value.push({ role: 'assistant', content: event.message })
+    messages.value.push(assistantMessage)
   }
   scrollToBottom()
 }

@@ -46,6 +46,7 @@ async function openPreview() {
   vi.mocked(designStream).mockImplementation(async (_type, _data, onEvent) => {
     onEvent({
       type: 'done', status: 'ready', message_count: 3,
+      message: '已生成流程「研发变更评审流程」变更预览：修改 1 个节点，展开可查看具体改动。',
       form_data: { nodes: [{ id: 'approve' }], bpmn_xml: '' },
       change_details: [{
         label: '修改 1 个节点',
@@ -137,6 +138,17 @@ describe('AI 设计窗口应用预览', () => {
   it('应用只暂存表单依赖，不关闭设计窗口、不写业务库，预览审批人显示姓名', async () => {
     const wrapper = await openPreview()
     expect(wrapper.find('.change-preview').text()).toContain('审批人 未设置 → 苏婉清')
+    const sessionKey = Object.keys(localStorage).find(
+      key => key.startsWith('ai_design_user:42_flow_design_') && !key.includes('versions')
+    )!
+    const saved = JSON.parse(localStorage.getItem(sessionKey)!)
+    const successMessage = saved.messages.find((message: any) => message.role === 'assistant' && message.changeDetails)
+    expect(successMessage.content).toBe('已生成流程「研发变更评审流程」变更预览：修改 1 个节点，展开可查看具体改动。')
+    expect(successMessage.changeDetails).toEqual([{
+      action: 'update',
+      label: '修改 1 个节点',
+      rows: [{ title: '测试影响评估', changes: '审批人 未设置 → 苏婉清' }]
+    }])
     const button = wrapper.findAll('.change-preview__actions button')[1]
     await button.trigger('click')
     await button.trigger('click')

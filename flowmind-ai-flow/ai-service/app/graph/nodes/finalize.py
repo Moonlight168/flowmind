@@ -63,7 +63,9 @@ def finalize_node(state: AppState) -> AppState:
                 "status": "ready",
                 "intent": "success",
                 "form_data": form_data,
-                "message": _success_message(design_type, mode, form_data, summary)
+                "message": _success_message(
+                    design_type, mode, form_data, summary, bool(details)
+                )
                 + _manual_hint_text(review),
                 "operations": operations,
                 "operation_count": design_output.get("operation_count", 0),
@@ -246,7 +248,13 @@ def _manual_hint_text(review: dict) -> str:
     return "\n\n以下属性不支持 AI 生成，请在设计器中手动设置：\n" + "\n".join(lines)
 
 
-def _success_message(design_type: str, mode: str, form_data: dict, summary: str) -> str:
+def _success_message(
+    design_type: str,
+    mode: str,
+    form_data: dict,
+    summary: str,
+    has_details: bool = False,
+) -> str:
     if design_type == "category_design":
         return (
             f"已生成分类【{_display_name(form_data.get('category_name'))}】的变更预览"
@@ -261,4 +269,9 @@ def _success_message(design_type: str, mode: str, form_data: dict, summary: str)
         "",
     )
     prefix = f"{entity}「{name}」" if name else entity
-    return f"{prefix}：{summary}" if summary else f"{prefix}已更新"
+    if not summary:
+        return f"已生成{prefix}变更预览"
+    if summary == "未修改字段":
+        return f"{prefix}没有检测到需要应用的改动"
+    hint = "，展开可查看具体改动" if has_details else ""
+    return f"已生成{prefix}变更预览：{summary}{hint}。"

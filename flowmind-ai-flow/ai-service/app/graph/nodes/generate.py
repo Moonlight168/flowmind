@@ -33,6 +33,7 @@ from app.design.validators.form.field import (
     explicit_form_rename,
     is_form_rename_only,
     missing_field_request_message,
+    unsupported_form_property_message,
     unsupported_form_script_message,
 )
 from app.graph.nodes.base import node_handler
@@ -77,6 +78,7 @@ def generate_node(state: AppState) -> AppState:
     if design_type == "form_design":
         clarification = (
             unsupported_form_script_message(user_input)
+            or unsupported_form_property_message(user_input, skip_if_mixed=True)
             or ambiguous_add_field_message(user_input)
             or missing_field_request_message(user_input, current_form_data)
         )
@@ -298,9 +300,15 @@ def _normalize_generated_operations(
         if not is_form_rename_only(user_input):
             _anchor_first_position_moves(operations, current_form_data, user_input)
         if not operations and not str(result.get("form_name") or "").strip():
+            unsupported = unsupported_form_property_message(user_input)
+            if unsupported:
+                return {"intent": "clarification", "message": unsupported}
             return {
                 "intent": "clarification",
-                "message": "没有识别到可应用的表单修改，请明确要修改的字段或表单名称。",
+                "message": (
+                    "没有识别到可以应用的修改。请说明要改哪个字段、改成什么，"
+                    "例如「把请假天数设为必填」。"
+                ),
             }
     elif design_type == "flow_design" and mode == "design":
         operations = [
@@ -316,7 +324,10 @@ def _normalize_generated_operations(
         if not operations:
             return {
                 "intent": "clarification",
-                "message": "没有识别到可应用的流程修改，请明确要调整的节点、连线或办理人。",
+                "message": (
+                    "没有识别到可以应用的流程修改。请说明要调整的节点、连线或办理人，"
+                    "例如「把测试影响评估的审批人改为周明轩」。"
+                ),
             }
     result["operations"] = operations
     return result

@@ -229,11 +229,17 @@ def _update_widget_item(
 
 
 def _widget_change_parts(before: dict, after: dict) -> list[str]:
-    return [
-        f"{_WIDGET_ATTRS.get(key, key)} {_format(before.get(key))} → {_format(value)}"
-        for key, value in after.items()
-        if before.get(key) != value
-    ]
+    parts: list[str] = []
+    for key, value in after.items():
+        old_value = before.get(key)
+        if old_value == value:
+            continue
+        label = _WIDGET_ATTRS.get(key, key)
+        if key == "optionItems":
+            parts.append(f"{label} {_option_items_change_text(old_value, value)}")
+            continue
+        parts.append(f"{label} {_format(old_value)} → {_format(value)}")
+    return parts
 
 
 def _update_node_item(
@@ -419,14 +425,85 @@ def _edge_label(edge: dict[str, Any]) -> str:
     return f"{source} → {target}"
 
 
+_VALUE_MAX_LENGTH = 80
+_LIST_DISPLAY_LIMIT = 6
+
+
+def _truncate_text(text: str, limit: int = _VALUE_MAX_LENGTH) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1] + "…"
+
+
+def _compact_join(labels: list[str], limit: int = _LIST_DISPLAY_LIMIT) -> str:
+    if not labels:
+        return "无"
+    if len(labels) <= limit:
+        return "、".join(labels)
+    return "、".join(labels[:limit]) + f" 等{len(labels)}项"
+
+
+def _option_label(item: Any) -> str:
+    if isinstance(item, dict):
+        return str(item.get("label") or item.get("name") or item.get("value") or "选项")
+    return str(item)
+
+
+def _option_key(item: Any, index: int) -> str:
+    if isinstance(item, dict):
+        value = item.get("value")
+        if value not in (None, ""):
+            return str(value)
+        label = item.get("label") or item.get("name")
+        if label not in (None, ""):
+            return str(label)
+    return f"index:{index}:{item}"
+
+
+def _option_items_change_text(before: Any, after: Any) -> str:
+    """选项列表只展示实际增删改的标签，避免把整组对象铺进预览。"""
+    old_items = before if isinstance(before, list) else []
+    new_items = after if isinstance(after, list) else []
+    old_map = {_option_key(item, index): _option_label(item) for index, item in enumerate(old_items)}
+    new_map = {_option_key(item, index): _option_label(item) for index, item in enumerate(new_items)}
+    added = [label for key, label in new_map.items() if key not in old_map]
+    removed = [label for key, label in old_map.items() if key not in new_map]
+    renamed = [
+        f"{old_map[key]}→{label}"
+        for key, label in new_map.items()
+        if key in old_map and old_map[key] != label
+    ]
+    parts: list[str] = []
+    if added:
+        parts.append(f"新增 {_compact_join(added)}")
+    if removed:
+        parts.append(f"删除 {_compact_join(removed)}")
+    if renamed:
+        parts.append(f"修改 {_compact_join(renamed)}")
+    if not parts and old_map.keys() == new_map.keys():
+        return "调整顺序"
+    return "，".join(parts) if parts else "已更新"
+
+
 def _format(value: Any) -> str:
     if value is None or value == "":
         return "未设置"
     if isinstance(value, bool):
         return "是" if value else "否"
     if isinstance(value, list):
-        return "、".join(str(item) for item in value) or "无"
-    return str(value)
+        labels = [_format_list_item(item) for item in value]
+        return _compact_join(labels)
+    if isinstance(value, dict):
+        return _truncate_text(json.dumps(value, ensure_ascii=False, default=str))
+    return _truncate_text(str(value))
+
+
+def _format_list_item(item: Any) -> str:
+    if isinstance(item, dict):
+        if item.get("label") not in (None, ""):
+            return str(item["label"])
+        return _truncate_text(json.dumps(item, ensure_ascii=False, default=str), 30)
+    return _truncate_text(str(item), 30)
 
 
 __all__ = ["build_change_report"]
