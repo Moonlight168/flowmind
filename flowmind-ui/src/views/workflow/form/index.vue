@@ -200,6 +200,8 @@ const aiDesignProgress = ref('');
 const demoSession = ref(null);
 const initialPrompt = ref('');
 const skipDesignerCloseConfirm = ref(false);
+/** 设计器加载完成时的 JSON 快照：vform3 会补齐默认配置，不能直接和保存的原始 content 比较 */
+const designerBaselineJson = ref('');
 const userStore = useUserStore();
 const render = reactive({
   visible: false,
@@ -271,15 +273,18 @@ const handleSelectionChange = (selection) => {
 /** 新增表单操作 */
 const handleAdd = () => {
   designer.visible = true;
+  designerBaselineJson.value = '';
   nextTick(() => {
     reset();
     if (vfDesignerRef.value && vfDesignerRef.value.clearDesigner) {
       vfDesignerRef.value.clearDesigner();
+      nextTick(captureDesignerBaseline);
     } else {
       console.warn('v-form-designer component is not ready yet');
       setTimeout(() => {
         if (vfDesignerRef.value && vfDesignerRef.value.clearDesigner) {
           vfDesignerRef.value.clearDesigner();
+          nextTick(captureDesignerBaseline);
         }
       }, 500);
     }
@@ -288,6 +293,7 @@ const handleAdd = () => {
 /** 修改表单操作 */
 const handleUpdate = (row) => {
   designer.visible = true;
+  designerBaselineJson.value = '';
   nextTick(async () => {
     try {
       const formId = row?.formId || ids.value[0];
@@ -296,11 +302,13 @@ const handleUpdate = (row) => {
 
       if (vfDesignerRef.value && vfDesignerRef.value.setFormJson) {
         vfDesignerRef.value.setFormJson(form.value.content);
+        nextTick(captureDesignerBaseline);
       } else {
         console.warn('v-form-designer component is not ready yet');
         setTimeout(() => {
           if (vfDesignerRef.value && vfDesignerRef.value.setFormJson) {
             vfDesignerRef.value.setFormJson(form.value.content);
+            nextTick(captureDesignerBaseline);
           }
         }, 500);
       }
@@ -450,12 +458,23 @@ const positionDesignerActions = () => {
   };
 };
 
-/** 表单设计器打开后 */
+/** 记录设计器当前未编辑状态，作为关闭时判断是否有未保存更改的基线 */
+const captureDesignerBaseline = () => {
+  const current = vfDesignerRef.value?.getFormJson?.();
+  if (current && Object.keys(current).length > 0) {
+    designerBaselineJson.value = JSON.stringify(current);
+  }
+};
+
+/** 设计器加载完成时的基线由 captureDesignerBaseline 维护 */
 const handleDesignerOpened = () => {
   // Dialog 完全打开后的回调，确保 DOM 已渲染
   mobileWidgetsOpen.value = false;
   mobileSettingsOpen.value = false;
-  nextTick(positionDesignerActions);
+  nextTick(() => {
+    positionDesignerActions();
+    captureDesignerBaseline();
+  });
   window.addEventListener('resize', positionDesignerActions);
   if (demoSession.value) {
     initialPrompt.value = FORM_DEMO_PROMPT;
@@ -468,6 +487,7 @@ const handleDesignerClosed = () => {
   window.removeEventListener('resize', positionDesignerActions);
   mobileWidgetsOpen.value = false;
   mobileSettingsOpen.value = false;
+  designerBaselineJson.value = '';
   initialPrompt.value = '';
   demoSession.value = null;
 };
@@ -483,10 +503,8 @@ const beforeCloseDesigner = (done) => {
     done();
   };
   const current = vfDesignerRef.value?.getFormJson?.();
-  const baseline = form.value.content
-    ? JSON.parse(form.value.content)
-    : { widgetList: [], formConfig: {} };
-  if (JSON.stringify(current || {}) === JSON.stringify(baseline || {})) {
+  const currentJson = JSON.stringify(current || {});
+  if (!designerBaselineJson.value || currentJson === designerBaselineJson.value) {
     closeAndClearSession();
     return;
   }
