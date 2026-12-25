@@ -161,6 +161,7 @@ class BackendSettings(BaseSettings):
     form_api_path: str = Field(default="/flowable/form")
     flow_model_api_path: str = Field(default="/flowable/model")
     role_api_path: str = Field(default="/system/role")
+    user_api_path: str = Field(default="/system/user")
     timeout: int = Field(default=30)
 
     model_config = SettingsConfigDict(

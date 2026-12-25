@@ -1,7 +1,9 @@
 package com.ruoyi.system.service.impl;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
@@ -17,11 +19,13 @@ import com.ruoyi.common.core.utils.StringUtils;
 import com.ruoyi.common.core.utils.bean.BeanValidators;
 import com.ruoyi.common.datascope.annotation.DataScope;
 import com.ruoyi.common.security.utils.SecurityUtils;
+import com.ruoyi.system.api.domain.SysDept;
 import com.ruoyi.system.api.domain.SysRole;
 import com.ruoyi.system.api.domain.SysUser;
 import com.ruoyi.system.domain.SysPost;
 import com.ruoyi.system.domain.SysUserPost;
 import com.ruoyi.system.domain.SysUserRole;
+import com.ruoyi.system.mapper.SysDeptMapper;
 import com.ruoyi.system.mapper.SysPostMapper;
 import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
@@ -43,6 +47,9 @@ public class SysUserServiceImpl implements ISysUserService
 
     @Autowired
     private SysUserMapper userMapper;
+
+    @Autowired
+    private SysDeptMapper deptMapper;
 
     @Autowired
     private SysRoleMapper roleMapper;
@@ -595,6 +602,41 @@ public class SysUserServiceImpl implements ISysUserService
             return new ArrayList<>();
         }
         return userMapper.selectUserListByDeptIds(deptIds);
+    }
+
+    /**
+     * 查询启用用户的审批人选项，绕过 @DataScope 让普通登录用户也能获取审批候选人的最小字段。
+     */
+    @Override
+    public List<SysUser> selectUserOptions()
+    {
+        List<SysDept> depts = deptMapper.selectDeptList(new SysDept());
+        if (CollectionUtils.isEmpty(depts))
+        {
+            return new ArrayList<>();
+        }
+        List<Long> deptIds = depts.stream().map(SysDept::getDeptId).toList();
+        List<SysUser> users = userMapper.selectUserListByDeptIds(deptIds);
+        if (CollectionUtils.isEmpty(users))
+        {
+            return new ArrayList<>();
+        }
+        Map<Long, String> deptNames = new HashMap<>();
+        depts.forEach(dept -> deptNames.put(dept.getDeptId(), dept.getDeptName()));
+        List<SysUser> options = new ArrayList<>();
+        for (SysUser user : users)
+        {
+            if (!"0".equals(user.getStatus()))
+            {
+                continue;
+            }
+            SysDept dept = new SysDept();
+            dept.setDeptId(user.getDeptId());
+            dept.setDeptName(deptNames.get(user.getDeptId()));
+            user.setDept(dept);
+            options.add(user);
+        }
+        return options;
     }
 
 }

@@ -150,7 +150,7 @@ def _bind_leave_demo_form(output: dict, forms: list[dict]) -> None:
         (
             form["formId"]
             for form in forms
-            if form.get("formName") == "【演示】请假申请表单" and form.get("formId")
+            if form.get("formName") in {"员工请假申请单", "员工请假申请表单"} and form.get("formId")
         ),
         None,
     )

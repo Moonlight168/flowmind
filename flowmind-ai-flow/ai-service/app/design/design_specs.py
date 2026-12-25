@@ -17,6 +17,7 @@ from app.design.tools import (
     search_flow_models,
     search_forms,
     search_roles,
+    search_users,
 )
 from app.design.validators import (
     BaselineValidator,
@@ -72,7 +73,7 @@ DESIGN_SPECS: dict[str, DesignSpec] = {
         mode="design",
         task=Task.FLOW_DESIGN,
         schema=FlowDesign,
-        tools=(search_categories, search_forms, search_roles, search_flow_models),
+        tools=(search_categories, search_forms, search_roles, search_users, search_flow_models),
         validators=(BaselineValidator(), FlowGraphValidator(), BPMNXMLValidator()),
         lookups=frozenset({"forms", "roles"}),
     ),

@@ -51,6 +51,7 @@ def test_flow_model_spec():
         "search_categories",
         "search_forms",
         "search_roles",
+        "search_users",
         "search_flow_models",
     }
     assert spec.lookups == frozenset({"forms", "roles"})

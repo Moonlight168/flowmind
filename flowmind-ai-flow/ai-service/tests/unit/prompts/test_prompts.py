@@ -13,6 +13,7 @@ from app.design.tools import (
     search_flow_models,
     search_forms,
     search_roles,
+    search_users,
 )
 from app.design.validators import ValidationError
 from app.graph.nodes.review import _build_error_feedback
@@ -75,6 +76,7 @@ def test_tool_descriptions_come_from_markdown() -> None:
         (search_categories, "tools/search_categories.md"),
         (search_forms, "tools/search_forms.md"),
         (search_roles, "tools/search_roles.md"),
+        (search_users, "tools/search_users.md"),
         (search_flow_models, "tools/search_flow_models.md"),
     ]
 

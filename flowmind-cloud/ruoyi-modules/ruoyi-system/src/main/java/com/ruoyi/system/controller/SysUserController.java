@@ -30,6 +30,7 @@ import com.ruoyi.common.core.web.page.TableDataInfo;
 import com.ruoyi.common.log.annotation.Log;
 import com.ruoyi.common.log.enums.BusinessType;
 import com.ruoyi.common.security.annotation.InnerAuth;
+import com.ruoyi.common.security.annotation.RequiresLogin;
 import com.ruoyi.common.security.annotation.RequiresPermissions;
 import com.ruoyi.common.security.service.TokenService;
 import com.ruoyi.common.security.utils.SecurityUtils;
@@ -84,6 +85,31 @@ public class SysUserController extends BaseController
         startPage();
         List<SysUser> list = userService.selectUserList(user);
         return getDataTable(list);
+    }
+
+    /**
+     * 获取用户选择框列表
+     *
+     * 登录即可访问：AI 流程设计按姓名/账号检索可办理用户，普通用户没有
+     * system:user:list 会 403；仅返回 userId/nickName/userName/deptId/deptName，
+     * 不返回手机号、邮箱、密码等敏感字段。
+     */
+    @RequiresLogin
+    @GetMapping("/optionselect")
+    public AjaxResult optionselect()
+    {
+        List<Map<String, Object>> options = userService.selectUserOptions().stream()
+            .map(user -> {
+                Map<String, Object> item = new java.util.HashMap<>();
+                item.put("userId", user.getUserId());
+                item.put("userName", user.getUserName());
+                item.put("nickName", user.getNickName());
+                item.put("deptId", user.getDeptId());
+                item.put("deptName", user.getDept() == null ? "" : user.getDept().getDeptName());
+                return item;
+            })
+            .collect(Collectors.toList());
+        return success(options);
     }
 
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)

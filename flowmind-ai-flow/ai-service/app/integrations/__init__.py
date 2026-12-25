@@ -5,11 +5,13 @@ from app.integrations.categories import CategoryClient
 from app.integrations.flow_models import FlowModelClient
 from app.integrations.forms import FormClient
 from app.integrations.roles import RoleClient
+from app.integrations.users import UserClient
 
 __all__ = [
     "CategoryClient",
     "FlowModelClient",
     "FormClient",
     "RoleClient",
+    "UserClient",
     "request_cache",
 ]

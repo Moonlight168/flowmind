@@ -1,0 +1,1 @@
+搜索可办理流程的用户，返回姓名 name、数字用户 ID id、账号 username、部门 department。name 为空返回全部，可传姓名、账号或部门关键字。

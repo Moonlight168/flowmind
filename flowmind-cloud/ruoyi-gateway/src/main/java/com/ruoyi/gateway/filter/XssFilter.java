@@ -64,14 +64,19 @@ public class XssFilter implements GlobalFilter, Ordered
         {
             return chain.filter(exchange);
         }
-        // 排除包含 BPMN XML 的端点（避免破坏 XML 内容）
-        if (url.contains("/model/save") || url.contains("/model/add") || url.contains("/model/edit"))
+        // 排除流程设计相关端点：BPMN XML 与 VForm3 JSON 含有尖括号/标签，XSS 清洗会破坏结构
+        if (isWorkflowDesignEndpoint(url))
         {
             return chain.filter(exchange);
         }
         ServerHttpRequestDecorator httpRequestDecorator = requestDecorator(exchange);
         return chain.filter(exchange.mutate().request(httpRequestDecorator).build());
 
+    }
+
+    private boolean isWorkflowDesignEndpoint(String url)
+    {
+        return url.matches("^/(flowable/)?(model|form)(/.*)?$");
     }
 
     private ServerHttpRequestDecorator requestDecorator(ServerWebExchange exchange)

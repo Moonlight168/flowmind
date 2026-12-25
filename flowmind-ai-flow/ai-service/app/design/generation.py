@@ -70,8 +70,8 @@ def run_react_agent(
                 f"用户名={current_user.username}。\n"
                 "- 用户说“当前登录账号 / 当前登录用户 / 当前用户 / 我自己 / 本人”时，"
                 f'指的就是该用户，办理人 assignee 填 "{current_user.user_id}"。\n'
-                "- 用户按姓名或昵称指定审批人时，除非能从对话或检索结果确认数字用户 ID，"
-                "否则不要把姓名写入 assignee，应追问真实用户 ID。"
+                "- 用户按姓名或昵称指定审批人时，先调用 search_users 确认数字用户 ID；"
+                "无法确认或重名时不要把姓名写入 assignee，应追问真实用户 ID。"
             )
     full_messages = [{"role": "system", "content": prompt_text}, *messages]
     schema = spec.schema

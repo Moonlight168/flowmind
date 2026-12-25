@@ -136,7 +136,7 @@ def test_leave_demo_repeatedly_fills_missing_bindings(
     monkeypatch.setattr(
         _FakeBackendService,
         "search_forms",
-        lambda self, *_: [{"formId": 42, "formName": "【演示】请假申请表单"}],
+        lambda self, *_: [{"formId": 42, "formName": "员工请假申请单"}],
     )
 
     for index in range(len(variants)):

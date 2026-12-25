@@ -13,6 +13,7 @@ from app.integrations import (
     FlowModelClient,
     FormClient,
     RoleClient,
+    UserClient,
     request_cache,
 )
 from app.prompts.loader import load_prompt
@@ -71,6 +72,24 @@ def search_roles(name: str = "") -> list[dict]:
         {"name": r.get("roleName", ""), "key": f"ROLE{r.get('roleId', '')}"}
         for r in rows[:_LIMIT]
         if r.get("roleId")
+    ]
+
+
+@tool(description=load_prompt("tools/search_users.md"))
+def search_users(name: str = "") -> list[dict]:
+    rows = request_cache.get(
+        f"backend:users:{name}",
+        lambda: UserClient(auth_token=get_auth_token()).search_users(name),
+    )
+    return [
+        {
+            "name": r.get("nickName", ""),
+            "id": str(r.get("userId", "")),
+            "username": r.get("userName", ""),
+            "department": r.get("deptName", ""),
+        }
+        for r in rows[:_LIMIT]
+        if r.get("userId") is not None
     ]
 
 
