@@ -17,7 +17,7 @@ from app.core.auth_context import get_current_user
 from app.core.exceptions import ErrorCode
 from app.design.generation import run_react_agent
 from app.design.history import compress_history
-from app.design.intent import discriminate_intent
+from app.design.intent import Intent, discriminate_intent, is_retry_command
 from app.design.operations import apply_design_operations
 from app.design.validators.category import (
     apply_explicit_category_fields,
@@ -104,16 +104,35 @@ def generate_node(state: AppState) -> AppState:
             state["messages"].append(AIMessage(content=clarification))
             return state
 
+    # 构建对话历史（从 messages 提取）
+    history_messages = state.get("messages", [])
+    history_count = state.get("history_count")
+    if history_count is not None and 0 <= history_count < len(history_messages):
+        # 回退场景：只保留回退点之前的历史 + 本次新输入
+        history_messages = [*history_messages[:history_count], history_messages[-1]]
+    conversation_history = []
+    for msg in history_messages:
+        if isinstance(msg, HumanMessage):
+            conversation_history.append({"role": "user", "content": msg.content})
+        elif isinstance(msg, AIMessage):
+            conversation_history.append({"role": "assistant", "content": msg.content})
+    previous_history = conversation_history[:-1] if conversation_history else []
+
     # 阶段1：意图判别（clarification/rollback 提前分流，不调生成）
-    intent = (
-        discriminate_intent(
-            user_input,
-            design_type=design_type,
-            baseline_summary=_baseline_summary(current_form_data, design_type),
-        )
-        if not state.get("review_retry_count") and not state.get("leave_demo_assignee")
-        else None
-    )
+    intent = None
+    if not state.get("review_retry_count") and not state.get("leave_demo_assignee"):
+        if is_retry_command(user_input) and any(
+            item.get("role") == "user" for item in previous_history
+        ):
+            # 明确的“重试”指令直接沿用上一轮需求，不让意图模型反问指什么
+            intent = Intent(kind="design")
+        else:
+            intent = discriminate_intent(
+                user_input,
+                design_type=design_type,
+                baseline_summary=_baseline_summary(current_form_data, design_type),
+                conversation_history=previous_history[-6:],
+            )
     if intent and intent.kind == "clarification":
         msg = intent.message or "请更具体地描述您的需求"
         state["intent"] = "clarification"
@@ -134,18 +153,6 @@ def generate_node(state: AppState) -> AppState:
         }
         state["messages"].append(AIMessage(content="已回到指定版本"))
         return state
-    # 构建对话历史（从 messages 提取）
-    history_messages = state.get("messages", [])
-    history_count = state.get("history_count")
-    if history_count is not None and 0 <= history_count < len(history_messages):
-        # 回退场景：只保留回退点之前的历史 + 本次新输入
-        history_messages = [*history_messages[:history_count], history_messages[-1]]
-    conversation_history = []
-    for msg in history_messages:
-        if isinstance(msg, HumanMessage):
-            conversation_history.append({"role": "user", "content": msg.content})
-        elif isinstance(msg, AIMessage):
-            conversation_history.append({"role": "assistant", "content": msg.content})
 
     mode = state.get("mode", "design")
 

@@ -10,6 +10,23 @@
             <v-form-render class="fm-form-render" :form-json="{}" :form-data="{}" ref="vfRenderRef" />
           </div>
         </el-card>
+        <el-card
+          v-if="!taskFormData?.formModel?.widgetList && processFormList.length"
+          class="box-card"
+          shadow="hover"
+        >
+          <template #header>
+            <span>申请信息</span>
+          </template>
+          <div
+            v-for="(item, index) in processFormList"
+            :key="index"
+            class="cu-content"
+          >
+            <div v-if="processFormList.length > 1" class="approval-form-title">{{ item.title }}</div>
+            <v-form-render class="fm-form-render fm-form-readonly" :form-json="item.formModel" :form-data="item.formData" />
+          </div>
+        </el-card>
         <el-card class="box-card" shadow="hover">
           <template #header>
             <span>审批流程</span>
@@ -555,6 +572,15 @@ onMounted(() => {
 .box-card {
   width: 100%;
   margin-bottom: 20px;
+}
+
+.fm-form-readonly {
+  pointer-events: none;
+}
+
+.approval-form-title {
+  margin-bottom: 12px;
+  font-weight: 600;
 }
 
 .el-tag + .el-tag {

@@ -178,8 +178,11 @@ import AiFloatingWindow from '@/components/AiFloatingWindow/index.vue'
 import MessageItem from '../assistant/MessageItem.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { activeAiWindow } from '@/utils/aiWindow'
+import { resolveAssignmentReferences } from '@/utils/assignmentDisplay'
 import { createPreviewApplication } from './previewApplication'
 import { listAllCategory, listCategory } from '@/api/workflow/category'
+import { optionselectRole } from '@/api/system/role'
+import { optionselectUser } from '@/api/system/user'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -317,6 +320,19 @@ const currentFormData = ref({})
 const previewCollapsed = ref(false)
 // 流程基本信息预览里分类显示名称而不是编码
 const categoryNameByCode = ref({})
+// AI 变更预览里把审批人用户 ID / 角色编码解析为姓名
+const previewUsers = ref([])
+const previewRoles = ref([])
+
+async function loadPreviewAssignmentOptions() {
+  try {
+    const [userRes, roleRes] = await Promise.all([optionselectUser(), optionselectRole()])
+    previewUsers.value = Array.isArray(userRes?.data) ? userRes.data : []
+    previewRoles.value = Array.isArray(roleRes?.data) ? roleRes.data : []
+  } catch (e) {
+    console.warn('加载审批人选项失败，预览将保留原始编号:', e)
+  }
+}
 
 async function loadCategoryNameMap() {
   try {
@@ -633,6 +649,7 @@ onMounted(() => {
   pruneStore()
   restoreSession()
   loadCategoryNameMap()
+  loadPreviewAssignmentOptions()
 })
 
 watch(ownerId, () => {
@@ -973,12 +990,15 @@ function formatChangeDetails(item) {
     .filter(Boolean)
   return details.map((detail) => {
     const separatorIndex = detail.indexOf(' · ')
-    return separatorIndex === -1
-      ? { title: '', changes: detail }
-      : {
-          title: detail.slice(0, separatorIndex),
-          changes: detail.slice(separatorIndex + 3)
-        }
+    const title = separatorIndex === -1 ? '' : detail.slice(0, separatorIndex)
+    const changes = separatorIndex === -1 ? detail : detail.slice(separatorIndex + 3)
+    return {
+      title,
+      changes: resolveAssignmentReferences(changes, {
+        users: previewUsers.value,
+        roles: previewRoles.value
+      })
+    }
   })
 }
 
@@ -1111,7 +1131,6 @@ async function applyPreview() {
       previewBaseline.value = null
       previewMessageIndexes.value = []
       previewCollapsed.value = false
-      emit('update:modelValue', false)
     })
   } catch (e) {
     console.error('应用 AI 设计失败:', e)

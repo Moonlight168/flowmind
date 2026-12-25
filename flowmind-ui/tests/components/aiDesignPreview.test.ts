@@ -23,6 +23,14 @@ vi.mock('@/api/workflow/category', () => ({
   listAllCategory: vi.fn().mockResolvedValue({ data: [] }),
   addCategory: vi.fn()
 }))
+vi.mock('@/api/system/user', () => ({
+  optionselectUser: vi.fn().mockResolvedValue({
+    data: [{ userId: 14, nickName: '苏婉清', userName: 'suwanqing' }]
+  })
+}))
+vi.mock('@/api/system/role', () => ({
+  optionselectRole: vi.fn().mockResolvedValue({ data: [] })
+}))
 vi.mock('@/components/AiChatWindow/assistant/MessageItem.vue', () => ({
   default: { props: ['message'], template: '<span class="message-stub">{{ message.content }}</span>' }
 }))
@@ -39,6 +47,11 @@ async function openPreview() {
     onEvent({
       type: 'done', status: 'ready', message_count: 3,
       form_data: { nodes: [{ id: 'approve' }], bpmn_xml: '' },
+      change_details: [{
+        label: '修改 1 个节点',
+        action: 'update',
+        detail: '测试影响评估 · 审批人 未设置 → 14'
+      }],
       pending_entities: { forms: [{
         form_name: '审批意见', widgetList: [{ type: 'textarea' }], formConfig: {}, node_ids: ['approve']
       }] }
@@ -121,8 +134,9 @@ describe('AI 设计窗口应用预览', () => {
     expect(JSON.parse(localStorage.getItem(sessions[0])!).messages.some((m: any) => m.role === 'user')).toBe(false)
     wrapper.unmount()
   })
-  it('应用只暂存表单依赖，关闭窗口且不写业务库', async () => {
+  it('应用只暂存表单依赖，不关闭设计窗口、不写业务库，预览审批人显示姓名', async () => {
     const wrapper = await openPreview()
+    expect(wrapper.find('.change-preview').text()).toContain('审批人 未设置 → 苏婉清')
     const button = wrapper.findAll('.change-preview__actions button')[1]
     await button.trigger('click')
     await button.trigger('click')
@@ -136,7 +150,8 @@ describe('AI 设计窗口应用预览', () => {
       content: JSON.stringify({ widgetList: [{ type: 'textarea' }], formConfig: {} })
     }])
     expect(applied.nodes[0].form_key).toBeUndefined()
-    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(wrapper.find('.change-preview').exists()).toBe(false)
     await wrapper.setProps({ modelValue: false })
     expect(wrapper.emitted('discard')).toBeUndefined()
     wrapper.unmount()
