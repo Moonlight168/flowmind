@@ -26,6 +26,9 @@
         </el-row>
       </template>
 
+      <el-alert v-if="loadError" type="error" :closable="false" title="任务加载失败">
+        <el-button link type="primary" @click="getList">重试</el-button>
+      </el-alert>
       <el-table v-loading="loading" :data="copyList">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column show-overflow-tooltip min-width="160" label="抄送编号" align="center" prop="copyId" />
@@ -41,7 +44,7 @@
         <el-table-column fixed="right" label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="详情" placement="top">
-              <el-button link type="primary" icon="View" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
+              <el-button link type="primary" icon="View" title="详情" aria-label="详情" @click="handleDetails(scope.row)" v-hasPermi="['workflow:process:query']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -61,6 +64,7 @@ const router = useRouter();
 const {
   rows: copyList,
   loading,
+  loadError,
   showSearch,
   total,
   queryFormRef,

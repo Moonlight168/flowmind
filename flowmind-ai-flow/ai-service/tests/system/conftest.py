@@ -29,6 +29,15 @@ FORMS = [
     }
 ]
 ROLES = [{"roleId": 1, "roleName": "部门经理"}]
+USERS = [
+    {
+        "userId": 1,
+        "userName": "zhangsan",
+        "nickName": "张三",
+        "deptId": 101,
+        "deptName": "研发部",
+    }
+]
 FLOW_MODELS = [
     {"modelId": 1, "modelName": "通用审批流程", "modelKey": "general_approval"}
 ]
@@ -48,6 +57,8 @@ def _backend_rows(url: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         return FORMS
     if url.endswith("/system/role/optionselect"):
         return ROLES
+    if url.endswith("/system/user/optionselect"):
+        return USERS
     if url.endswith("/flowable/model/list"):
         return FLOW_MODELS
     raise AssertionError(f"系统测试出现未声明的后端请求: {url}")

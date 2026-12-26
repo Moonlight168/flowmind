@@ -2,6 +2,8 @@ import { createWebHistory, createRouter } from 'vue-router'
 /* Layout */
 import Layout from '@/layout'
 import UserLayout from '@/layout/portal/index.vue'
+// 404 页直接打进主包：网络波动时懒加载 chunk 失败会让未知路由变成整屏空白
+import NotFound from '@/views/error/404.vue'
 
 /**
  * Note: 路由配置项
@@ -100,7 +102,7 @@ export const constantRoutes = [
 // 404路由，放在最后以确保其他路由优先匹配
 export const notFoundRoute = {
     path: "/:pathMatch(.*)*",
-    component: () => import('@/views/error/404'),
+    component: NotFound,
     hidden: true
 }
 

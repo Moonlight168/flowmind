@@ -36,14 +36,17 @@ import com.ruoyi.flowable.workflow.service.IWfTaskService;
 import com.ruoyi.flowable.workflow.service.IWfCopyService;
 import com.ruoyi.flowable.workflow.service.IWfDraftService;
 import com.ruoyi.flowable.workflow.service.ProcessAccessService;
+import com.ruoyi.flowable.workflow.service.WorkflowFormService;
 import com.ruoyi.system.api.RemoteUserService;
 import com.ruoyi.system.api.domain.SysDept;
 import com.ruoyi.system.api.domain.SysRole;
 import com.ruoyi.system.api.domain.SysUser;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.flowable.bpmn.constants.BpmnXMLConstants;
 import org.flowable.bpmn.model.Process;
 import org.flowable.bpmn.model.*;
+import org.flowable.common.engine.api.FlowableException;
 import org.flowable.engine.history.HistoricActivityInstance;
 import org.flowable.engine.history.HistoricActivityInstanceQuery;
 import org.flowable.engine.history.HistoricProcessInstance;
@@ -73,6 +76,7 @@ import java.util.stream.Collectors;
  */
 @RequiredArgsConstructor
 @Service
+@Slf4j
 public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProcessService {
 
     private final IWfTaskService wfTaskService;
@@ -85,6 +89,9 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
     private RemoteUserService remoteUserService;
     @Autowired
     private ProcessAccessService processAccess;
+
+    @Autowired
+    private WorkflowFormService workflowForms;
     /**
      * 流程定义列表
      *
@@ -293,7 +300,6 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
         Page<WfTaskVo> page = new Page<>();
         TaskQuery taskQuery = taskService.createTaskQuery()
             .active()
-            .includeProcessVariables()
             .taskCandidateOrAssigned(TaskUtils.getUserId());
         List<String> candidateGroups = TaskUtils.getCandidateGroup();
         if (CollUtil.isNotEmpty(candidateGroups)) {
@@ -303,46 +309,62 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
         // 构建搜索条件
         ProcessUtils.buildProcessSearch(taskQuery, processQuery);
         page.setTotal(taskQuery.count());
-        int offset = pageQuery.getPageSize() * (pageQuery.getPageNum() - 1);
-        List<Task> taskList = taskQuery.listPage(offset, pageQuery.getPageSize());
-        List<WfTaskVo> flowList = new ArrayList<>();
-        for (Task task : taskList) {
-            WfTaskVo flowTask = new WfTaskVo();
-            // 当前流程信息
-            flowTask.setTaskId(task.getId());
-            flowTask.setTaskDefKey(task.getTaskDefinitionKey());
-            flowTask.setCreateTime(task.getCreateTime());
-            flowTask.setProcDefId(task.getProcessDefinitionId());
-            flowTask.setTaskName(task.getName());
-            // 流程定义信息
-            ProcessDefinition pd = repositoryService.createProcessDefinitionQuery()
-                .processDefinitionId(task.getProcessDefinitionId())
-                .singleResult();
-            flowTask.setDeployId(pd.getDeploymentId());
-            flowTask.setProcDefName(pd.getName());
-            flowTask.setProcDefVersion(pd.getVersion());
-            flowTask.setProcInsId(task.getProcessInstanceId());
-            flowTask.setCategory(pd.getCategory());
-            // 流程发起人信息
-            HistoricProcessInstance historicProcessInstance = historyService.createHistoricProcessInstanceQuery()
-                .processInstanceId(task.getProcessInstanceId())
-                .singleResult();
-            Long userId = Long.parseLong(historicProcessInstance.getStartUserId());
-            String nickName = null;
-            R<SysUser> user = userService.getUserInfoByUserId(userId, SecurityConstants.INNER);
-            if(!StringUtils.isNull(user) && !StringUtils.isNull(user.getData())) {
-                nickName=user.getData().getNickName();
-            }
-            flowTask.setStartUserId(userId);
-            flowTask.setStartUserName(nickName);
-
-            // 流程变量
-            flowTask.setProcVars(task.getProcessVariables());
-
-            flowList.add(flowTask);
-        }
-        page.setRecords(flowList);
+        int pageSize = Math.max(1, Math.min(200, Objects.requireNonNullElse(pageQuery.getPageSize(), 10)));
+        int pageNumber = Math.max(1, Objects.requireNonNullElse(pageQuery.getPageNum(), 1));
+        long offset = (long) pageSize * (pageNumber - 1);
+        List<Task> tasks = offset >= page.getTotal() || offset > Integer.MAX_VALUE
+            ? List.of() : taskQuery.listPage((int) offset, pageSize);
+        page.setRecords(taskSummaries(tasks));
         return TableDataInfo.build(page);
+    }
+
+    private List<WfTaskVo> taskSummaries(List<Task> tasks) {
+        if (tasks.isEmpty()) return List.of();
+        Set<String> definitionIds = tasks.stream().map(Task::getProcessDefinitionId).collect(Collectors.toSet());
+        Set<String> instanceIds = tasks.stream().map(Task::getProcessInstanceId).collect(Collectors.toSet());
+        Map<String, ProcessDefinition> definitions = repositoryService.createProcessDefinitionQuery()
+            .processDefinitionIds(definitionIds).list().stream()
+            .collect(Collectors.toMap(ProcessDefinition::getId, definition -> definition));
+        Map<String, Long> starters = new HashMap<>();
+        historyService.createHistoricProcessInstanceQuery().processInstanceIds(instanceIds).list().forEach(instance -> {
+            String id = instance.getStartUserId();
+            if (id != null) {
+                try {
+                    starters.put(instance.getId(), Long.valueOf(id));
+                } catch (NumberFormatException ignored) {
+                    // 旧导入实例可能使用外部系统的账号标识。
+                }
+            }
+        });
+        Map<Long, String> names = Map.of();
+        if (!starters.isEmpty()) {
+            var response = userService.nicknames(starters.values().stream().distinct().toList(), SecurityConstants.INNER);
+            if (response != null && response.getData() != null) names = response.getData();
+        }
+        List<WfTaskVo> rows = new ArrayList<>(tasks.size());
+        for (Task task : tasks) {
+            WfTaskVo row = new WfTaskVo();
+            row.setTaskId(task.getId());
+            row.setTaskDefKey(task.getTaskDefinitionKey());
+            row.setCreateTime(task.getCreateTime());
+            row.setProcDefId(task.getProcessDefinitionId());
+            row.setTaskName(task.getName());
+            row.setProcInsId(task.getProcessInstanceId());
+            ProcessDefinition definition = definitions.get(task.getProcessDefinitionId());
+            if (definition != null) {
+                row.setDeployId(definition.getDeploymentId());
+                row.setProcDefName(definition.getName());
+                row.setProcDefVersion(definition.getVersion());
+                row.setCategory(definition.getCategory());
+            }
+            Long starter = starters.get(task.getProcessInstanceId());
+            if (starter != null) {
+                row.setStartUserId(starter);
+                row.setStartUserName(names.get(starter));
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
     @Override
@@ -397,49 +419,18 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
         Page<WfTaskVo> page = new Page<>();
         TaskQuery taskQuery = taskService.createTaskQuery()
             .active()
-            .includeProcessVariables()
             .taskCandidateUser(TaskUtils.getUserId())
             .taskCandidateGroupIn(TaskUtils.getCandidateGroup())
             .orderByTaskCreateTime().desc();
         // 构建搜索条件
         ProcessUtils.buildProcessSearch(taskQuery, processQuery);
         page.setTotal(taskQuery.count());
-        int offset = pageQuery.getPageSize() * (pageQuery.getPageNum() - 1);
-        List<Task> taskList = taskQuery.listPage(offset, pageQuery.getPageSize());
-        List<WfTaskVo> flowList = new ArrayList<>();
-        for (Task task : taskList) {
-            WfTaskVo flowTask = new WfTaskVo();
-            // 当前流程信息
-            flowTask.setTaskId(task.getId());
-            flowTask.setTaskDefKey(task.getTaskDefinitionKey());
-            flowTask.setCreateTime(task.getCreateTime());
-            flowTask.setProcDefId(task.getProcessDefinitionId());
-            flowTask.setTaskName(task.getName());
-            // 流程定义信息
-            ProcessDefinition pd = repositoryService.createProcessDefinitionQuery()
-                .processDefinitionId(task.getProcessDefinitionId())
-                .singleResult();
-            flowTask.setDeployId(pd.getDeploymentId());
-            flowTask.setProcDefName(pd.getName());
-            flowTask.setProcDefVersion(pd.getVersion());
-            flowTask.setProcInsId(task.getProcessInstanceId());
-
-            // 流程发起人信息
-            HistoricProcessInstance historicProcessInstance = historyService.createHistoricProcessInstanceQuery()
-                .processInstanceId(task.getProcessInstanceId())
-                .singleResult();
-            Long userId = Long.parseLong(historicProcessInstance.getStartUserId());
-            String nickName = null;
-            R<SysUser> user = userService.getUserInfoByUserId(userId, SecurityConstants.INNER);
-            if(!StringUtils.isNull(user) && !StringUtils.isNull(user.getData())) {
-                nickName=user.getData().getNickName();
-            }
-            flowTask.setStartUserId(userId);
-            flowTask.setStartUserName(nickName);
-
-            flowList.add(flowTask);
-        }
-        page.setRecords(flowList);
+        int pageSize = Math.max(1, Math.min(200, Objects.requireNonNullElse(pageQuery.getPageSize(), 10)));
+        int pageNumber = Math.max(1, Objects.requireNonNullElse(pageQuery.getPageNum(), 1));
+        long offset = (long) pageSize * (pageNumber - 1);
+        List<Task> tasks = offset >= page.getTotal() || offset > Integer.MAX_VALUE
+            ? List.of() : taskQuery.listPage((int) offset, pageSize);
+        page.setRecords(taskSummaries(tasks));
         return TableDataInfo.build(page);
     }
 
@@ -624,15 +615,17 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
                 throw new ServiceException("流程定义与实例不匹配");
             }
         }
-        BpmnModel bpmnModel = repositoryService.getBpmnModel(definitionId);
-        if (ObjectUtil.isNull(bpmnModel)) {
-            throw new RuntimeException("获取流程设计失败！");
+        ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+            .processDefinitionId(definitionId).singleResult();
+        if (definition == null || !Objects.equals(definition.getDeploymentId(), deployId)) {
+            throw new ServiceException("流程版本或部署不存在");
         }
-        StartEvent startEvent = ModelUtils.getStartEvent(bpmnModel);
-        WfDeployForm deployForm = deployFormMapper.selectOne(new LambdaQueryWrapper<WfDeployForm>()
-            .eq(WfDeployForm::getDeployId, deployId)
-            .eq(WfDeployForm::getFormKey, startEvent.getFormKey())
-            .eq(WfDeployForm::getNodeKey, startEvent.getId()));
+        StartEvent startEvent = ModelUtils.getStartEvent(repositoryService.getBpmnModel(definitionId));
+        WfDeployForm deployForm = startEvent == null ? null
+            : workflowForms.find(deployId, startEvent.getId(), startEvent.getFormKey());
+        if (deployForm == null) {
+            throw new ServiceException("该流程版本缺少发起表单");
+        }
         Map<String, Object> formModel = JsonUtils.parseObject(deployForm.getContent(), Map.class);
         if (null == formModel || formModel.isEmpty()) {
             throw new RuntimeException("获取流程表单失败！");
@@ -662,45 +655,18 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void startProcessByDefId(String procDefId, Map<String, Object> variables) {
-        try {
-            ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
-                .processDefinitionId(procDefId).singleResult();
-            
-            // 启动流程前删除对应的草稿
-            if (processDefinition != null) {
-                wfDraftService.deleteCurrentUserDraft(processDefinition.getId());
-            }
-            
-            startProcess(processDefinition, variables);
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new ServiceException("流程启动错误");
-        }
+    public String startProcessByDefId(String procDefId, Map<String, Object> variables) {
+        ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+            .processDefinitionId(procDefId).singleResult();
+        return startProcess(definition, variables);
     }
 
-    /**
-     * 通过DefinitionKey启动流程
-     * @param procDefKey 流程定义Key
-     * @param variables 扩展参数
-     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void startProcessByDefKey(String procDefKey, Map<String, Object> variables) {
-        try {
-            ProcessDefinition processDefinition = repositoryService.createProcessDefinitionQuery()
-                .processDefinitionKey(procDefKey).latestVersion().singleResult();
-            
-            // 启动流程前删除对应的草稿
-            if (processDefinition != null) {
-                wfDraftService.deleteCurrentUserDraft(processDefinition.getId());
-            }
-            
-            startProcess(processDefinition, variables);
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new ServiceException("流程启动错误");
-        }
+        ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+            .processDefinitionKey(procDefKey).latestVersion().singleResult();
+        startProcess(definition, variables);
     }
 
     @Override
@@ -768,6 +734,8 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
             }
             processAccess.requireTaskInInstance(taskIns.getProcessInstanceId(), procInsId);
             detailVo.setTaskFormData(currTaskFormData(historicProcIns.getDeploymentId(), taskIns));
+            BpmnModel model = repositoryService.getBpmnModel(historicProcIns.getProcessDefinitionId());
+            detailVo.setNextApproval(nextApproval(model, taskIns.getTaskDefinitionKey()));
         }
         // 获取Bpmn模型信息
         InputStream inputStream = repositoryService.getProcessModel(historicProcIns.getProcessDefinitionId());
@@ -783,20 +751,37 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
     /**
      * 启动流程实例
      */
-    private void startProcess(ProcessDefinition procDef, Map<String, Object> variables) {
-        if (ObjectUtil.isNotNull(procDef) && procDef.isSuspended()) {
-            throw new ServiceException("流程已被挂起，请先激活流程");
+    private String startProcess(ProcessDefinition procDef, Map<String, Object> variables) {
+        if (procDef == null || procDef.isSuspended()) {
+            throw new ServiceException("流程版本不可发起，请从工作台选择可用版本");
+        }
+        BpmnModel model = repositoryService.getBpmnModel(procDef.getId());
+        StartEvent start = ModelUtils.getStartEvent(model);
+        if (start != null) {
+            workflowForms.validate(procDef.getDeploymentId(), start.getId(), start.getFormKey(), variables);
         }
         // 设置流程发起人Id到流程中
         String userIdStr = TaskUtils.getUserId();
-        identityService.setAuthenticatedUserId(userIdStr);
-        variables.put(BpmnXMLConstants.ATTRIBUTE_EVENT_START_INITIATOR, userIdStr);
+        variables.put(TaskConstants.PROCESS_INITIATOR, userIdStr);
+        String legacyExpression = "${" + TaskConstants.LEGACY_PROCESS_INITIATOR + "}";
+        if (model.getMainProcess().findFlowElementsOfType(UserTask.class, true).stream()
+            .anyMatch(task -> legacyExpression.equals(StrUtil.trim(task.getAssignee())))) {
+            variables.put(TaskConstants.LEGACY_PROCESS_INITIATOR, userIdStr);
+        }
         // 设置流程状态为进行中
         variables.put(ProcessConstants.PROCESS_STATUS_KEY, ProcessStatus.RUNNING.getStatus());
-        // 发起流程实例
-        ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDef.getId(), variables);
-        // 第一个用户任务为发起人，则自动完成任务
-        wfTaskService.startFirstTask(processInstance, variables);
+        identityService.setAuthenticatedUserId(userIdStr);
+        try {
+            ProcessInstance processInstance = runtimeService.startProcessInstanceById(procDef.getId(), variables);
+            wfTaskService.startFirstTask(processInstance, start, variables);
+            wfDraftService.deleteCurrentUserDraft(procDef.getId());
+            return processInstance.getId();
+        } catch (FlowableException e) {
+            log.warn("流程发起失败，流程定义 ID：{}", procDef.getId(), e);
+            throw new ServiceException("该流程暂时无法发起，请联系管理员检查流程配置");
+        } finally {
+            identityService.setAuthenticatedUserId(null);
+        }
     }
 
 
@@ -822,19 +807,30 @@ public class WfProcessServiceImpl extends FlowServiceFactory implements IWfProce
      * 获取当前任务流程表单信息
      */
     private FormConf currTaskFormData(String deployId, HistoricTaskInstance taskIns) {
-        WfDeployFormVo deployFormVo = deployFormMapper.selectVoOne(new LambdaQueryWrapper<WfDeployForm>()
-            .eq(WfDeployForm::getDeployId, deployId)
-            .eq(WfDeployForm::getFormKey, taskIns.getFormKey())
-            .eq(WfDeployForm::getNodeKey, taskIns.getTaskDefinitionKey()));
-        if (ObjectUtil.isNotEmpty(deployFormVo)) {
-            FormConf currTaskFormData = JsonUtils.parseObject(deployFormVo.getContent(), FormConf.class);
-            if (null != currTaskFormData) {
-                currTaskFormData.setFormBtns(false);
-                ProcessFormUtils.fillFormData(currTaskFormData, taskIns.getTaskLocalVariables());
-                return currTaskFormData;
-            }
+        WfDeployForm form = workflowForms.find(deployId, taskIns.getTaskDefinitionKey(), taskIns.getFormKey());
+        if (form == null) return null;
+        FormConf conf = new FormConf();
+        conf.setFormBtns(false);
+        conf.setFormModel(JsonUtils.parseObject(form.getContent(), Map.class));
+        conf.setFormData(taskIns.getTaskLocalVariables());
+        return conf;
+    }
+
+    private WfDetailVo.NextApproval nextApproval(BpmnModel model, String taskKey) {
+        List<UserTask> next = ModelUtils.findNextUserTasks(ModelUtils.getFlowElementById(model, taskKey))
+            .stream().distinct().toList();
+        List<String> names = next.stream().map(task -> StrUtil.blankToDefault(task.getName(), task.getId())).toList();
+        if (next.size() != 1) {
+            return new WfDetailVo.NextApproval(next.isEmpty() ? "none" : "configured", names);
         }
-        return null;
+        UserTask node = next.get(0);
+        var loop = node.getLoopCharacteristics();
+        if (loop == null) {
+            return new WfDetailVo.NextApproval("single", names);
+        }
+        boolean supported = !loop.isSequential() && StringUtils.isNotBlank(loop.getElementVariable())
+            && Objects.equals(node.getAssignee(), "$" + "{" + loop.getElementVariable() + "}");
+        return new WfDetailVo.NextApproval(supported ? "multiple" : "configured", names);
     }
 
     /**

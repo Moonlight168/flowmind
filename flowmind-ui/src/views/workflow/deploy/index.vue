@@ -61,10 +61,10 @@
         <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="版本管理" placement="top">
-              <el-button link type="primary" icon="PriceTag" @click="handlePublish(scope.row)" v-hasPermi="['workflow:deploy:list']"></el-button>
+              <el-button link type="primary" icon="PriceTag" title="版本管理" aria-label="版本管理" @click="handlePublish(scope.row)" v-hasPermi="['workflow:deploy:list']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:deploy:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:deploy:remove']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -76,6 +76,14 @@
 <!--    <el-dialog :title="processDialog.title" v-model="processDialog.visible" width="500px" append-to-body>-->
 <!--      <process-viewer :key="`designer-${processView.index}`" :xml="processView.xmlData" :style="{height: '400px'}" />-->
 <!--    </el-dialog>-->
+
+    <!-- 流程图预览 -->
+    <el-dialog :title="processDialog.title" v-model="processDialog.visible" width="70%" append-to-body destroy-on-close>
+      <div v-loading="processView.loading" class="process-preview-wrap">
+        <ProcessViewer v-if="processView.xmlData" :key="`designer-${processView.index}`" :xml="processView.xmlData" :style="{ height: '600px' }" />
+        <el-empty v-else-if="!processView.loading" description="暂无可预览的流程图" />
+      </div>
+    </el-dialog>
 
     <!-- 版本管理 -->
     <el-dialog title="版本管理" v-model="publishDialog.visible" width="700px" append-to-body>
@@ -102,18 +110,18 @@
         <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="挂起" placement="top">
-              <el-button link type="primary" icon="VideoPause" @click="handleChangeState(scope.row, 'suspended')" v-hasPermi="['workflow:deploy:status']"></el-button>
+              <el-button link type="primary" icon="VideoPause" title="挂起" aria-label="挂起" @click="handleChangeState(scope.row, 'suspended')" v-hasPermi="['workflow:deploy:status']"></el-button>
             </el-tooltip>
             <el-tooltip content="激活" placement="top">
-              <el-button link type="primary" icon="VideoPlay" @click="handleChangeState(scope.row, 'active')" v-hasPermi="['workflow:deploy:status']"></el-button>
+              <el-button link type="primary" icon="VideoPlay" title="激活" aria-label="激活" @click="handleChangeState(scope.row, 'active')" v-hasPermi="['workflow:deploy:status']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:deploy:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:deploy:remove']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
       </el-table>
-      <pagination v-show="publishTotal > 0" :total="publishTotal" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getPublishList" />
+      <pagination v-show="publishTotal > 0" :total="publishTotal" v-model:page="publishQuery.pageNum" v-model:limit="publishQuery.pageSize" @pagination="getPublishList" />
     </el-dialog>
   </div>
 </template>
@@ -122,6 +130,7 @@
 import { listAllCategory } from '@/api/workflow/category'
 import { listDeploy, listPublish, getBpmnXml, changeState, delDeploy } from '@/api/workflow/deploy'
 import { ElForm } from 'element-plus';
+import ProcessViewer from '@/components/ProcessViewer';
 
 const { proxy } = getCurrentInstance() ;
 
@@ -143,6 +152,11 @@ const processDialog = reactive({
   visible: false,
   title: ''
 });
+const processView = reactive({
+  xmlData: '',
+  loading: false,
+  index: 0
+});
 const publishDialog = reactive({
   visible: false,
   title: ''
@@ -159,6 +173,11 @@ const data = reactive({
   rules: {}
 });
 const { queryParams } = toRefs(data);
+const publishQuery = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  processKey: ''
+});
 
 /** 查询流程分类列表 */
 const getCategoryList = async () => {
@@ -191,26 +210,52 @@ const handleSelectionChange = (selection) => {
 }
 /** 删除按钮操作 */
 const handleDelete = async (row) => {
-  const deploymentIds = row.deploymentId || ids.value;
-  await proxy.$modal.confirm('是否确认删除参数编号为"' + deploymentIds + '"的数据项？');
+  const deploymentIds = row?.deploymentId || ids.value;
+  const message = row
+    ? `是否确认删除流程部署「${row.processName || row.processKey || row.deploymentId}」？`
+    : `是否确认删除选中的 ${ids.value.length} 个流程部署？`;
+  await proxy.$modal.confirm(message);
   await delDeploy(deploymentIds);
-  getList();
+  await getList();
+  if (publishDialog.visible) {
+    await getPublishList();
+  }
   proxy.$modal.msgSuccess("删除成功");
 }
 const getPublishList = async () => {
   publishLoading.value = true;
-  const res = await listPublish(queryParams.value);
+  const res = await listPublish(publishQuery);
   publishList.value = res.rows;
   publishTotal.value = res.total;
   publishLoading.value = false;
 }
 const handlePublish = (row) => {
-  queryParams.value.processKey = row.processKey;
+  publishQuery.processKey = row.processKey;
+  publishQuery.pageNum = 1;
   publishDialog.visible = true;
   getPublishList();
 }
-const handleProcessView = (row) => {
-
+const handleProcessView = async (row) => {
+  if (!row?.definitionId) {
+    proxy.$modal.msgWarning("缺少流程定义信息，无法预览流程图");
+    return;
+  }
+  processDialog.title = `流程图 - ${row.processName || row.processKey || ''}`;
+  processDialog.visible = true;
+  processView.xmlData = '';
+  processView.loading = true;
+  try {
+    const res = await getBpmnXml(row.definitionId);
+    processView.xmlData = res?.data || '';
+    processView.index += 1;
+    if (!processView.xmlData) {
+      proxy.$modal.msgWarning("暂无可预览的流程图");
+    }
+  } catch (error) {
+    proxy.$modal.msgError("流程图加载失败，请稍后重试");
+  } finally {
+    processView.loading = false;
+  }
 }
 const handleChangeState = async (row, state) => {
   const params = {
@@ -219,7 +264,7 @@ const handleChangeState = async (row, state) => {
   }
   await changeState(params);
   proxy.$modal.msgSuccess("操作成功");
-  getPublishList();
+  await Promise.all([getPublishList(), getList()]);
 }
 
 const categoryFormat = (row) => {
@@ -234,3 +279,9 @@ onMounted(() => {
   getList();
 })
 </script>
+
+<style scoped>
+.process-preview-wrap {
+  min-height: 320px;
+}
+</style>

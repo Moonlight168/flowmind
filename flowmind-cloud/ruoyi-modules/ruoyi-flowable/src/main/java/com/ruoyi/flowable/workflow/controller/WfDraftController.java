@@ -7,7 +7,6 @@ import com.ruoyi.common.core.web.domain.AjaxResult;
 import com.ruoyi.common.core.web.page.TableDataInfo;
 import com.ruoyi.common.log.annotation.Log;
 import com.ruoyi.common.log.enums.BusinessType;
-import com.ruoyi.common.security.annotation.RequiresPermissions;
 import com.ruoyi.common.security.utils.SecurityUtils;
 import com.ruoyi.flowable.common.validate.QueryGroup;
 import com.ruoyi.flowable.core.domain.model.PageQuery;
@@ -15,6 +14,8 @@ import com.ruoyi.flowable.workflow.domain.bo.WfDraftBo;
 import com.ruoyi.flowable.workflow.domain.vo.WfDraftVo;
 import com.ruoyi.flowable.workflow.service.IWfDraftService;
 import lombok.RequiredArgsConstructor;
+import org.flowable.engine.RepositoryService;
+import org.flowable.engine.repository.ProcessDefinition;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -36,6 +37,7 @@ import java.util.List;
 public class WfDraftController extends BaseController {
 
     private final IWfDraftService draftService;
+    private final RepositoryService repositoryService;
 
     /**
      * 查询流程草稿列表
@@ -68,7 +70,23 @@ public class WfDraftController extends BaseController {
      */
     @GetMapping(value = "/{draftId}")
     public AjaxResult getInfo(@NotNull(message = "主键不能为空") @PathVariable("draftId") Long draftId) {
-        return AjaxResult.success(draftService.queryById(draftId));
+        WfDraftVo draft = draftService.queryById(draftId);
+        if (draft == null) return AjaxResult.success();
+        ProcessDefinition original = repositoryService.createProcessDefinitionQuery()
+            .processDefinitionId(draft.getDefinitionId()).singleResult();
+        if (original != null) {
+            draft.setVersionSuspended(original.isSuspended());
+            ProcessDefinition latest = repositoryService.createProcessDefinitionQuery()
+                .processDefinitionKey(original.getKey()).latestVersion().active().singleResult();
+            if (latest != null && !latest.getId().equals(original.getId())
+                && java.util.Objects.equals(latest.getTenantId(), original.getTenantId())) {
+                draft.setLatestDefinitionId(latest.getId());
+                draft.setLatestDeployId(latest.getDeploymentId());
+            }
+        } else {
+            draft.setVersionSuspended(true);
+        }
+        return AjaxResult.success(draft);
     }
 
     /**

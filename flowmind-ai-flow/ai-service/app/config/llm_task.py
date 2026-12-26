@@ -1,8 +1,8 @@
 """
 FlowMind 智能流程设计服务 - LLM 任务配置
 
-按任务枚举登记提示词与角色；结构化输出 schema 由 design/spec.py 与
-domain/design_models.py 统一管理，不在此处重复。
+按任务枚举登记提示词与角色；结构化输出 schema 与校验器由 design/design_specs.py
+与 domain/design_models.py 统一管理，不在此处重复。
 """
 
 from dataclasses import dataclass

@@ -17,6 +17,7 @@
     "tools/search_categories.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_categories.md", "weight": 100}}},
     "tools/search_flow_models.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_flow_models.md", "weight": 100}}},
     "tools/search_forms.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_forms.md", "weight": 100}}},
-    "tools/search_roles.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_roles.md", "weight": 100}}}
+    "tools/search_roles.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_roles.md", "weight": 100}}},
+    "tools/search_users.md": {"stable": "v1", "versions": {"v1": {"file": "tools/search_users.md", "weight": 100}}}
   }
 }

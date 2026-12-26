@@ -20,6 +20,8 @@ export function useTaskList({
   const { proxy } = getCurrentInstance()
   const counts = useOaCounts()
 
+  let requestVersion = 0
+  const loadError = ref(false)
   const rows = ref([])
   const loading = ref(true)
   const showSearch = ref(true)
@@ -30,17 +32,22 @@ export function useTaskList({
   const queryParams = ref({ pageNum: 1, pageSize: 10, ...defaultQuery })
 
   const getList = async () => {
+    const version = ++requestVersion
     loading.value = true
+    loadError.value = false
     try {
       const params = hasDateRange
         ? proxy.addDateRange(queryParams.value, dateRange.value)
         : queryParams.value
       const res = await fetcher(params)
+      if (version !== requestVersion) return
       rows.value = res.rows
       total.value = res.total
       counts.refresh()
+    } catch {
+      if (version === requestVersion) loadError.value = true
     } finally {
-      loading.value = false
+      if (version === requestVersion) loading.value = false
     }
   }
 
@@ -51,6 +58,7 @@ export function useTaskList({
 
   const resetQuery = () => {
     queryFormRef.value.resetFields()
+    dateRange.value = ['', '']
     handleQuery()
   }
 
@@ -60,15 +68,19 @@ export function useTaskList({
     return matched?.categoryName || ''
   }
 
-  onMounted(async () => {
-    const res = await listAllCategory()
-    categoryOptions.value = res.data
+  onMounted(() => {
     getList()
+    listAllCategory().then(res => {
+      categoryOptions.value = res.data || []
+    }).catch(() => {
+      categoryOptions.value = []
+    })
   })
 
   return {
     rows,
     loading,
+    loadError,
     showSearch,
     total,
     dateRange,

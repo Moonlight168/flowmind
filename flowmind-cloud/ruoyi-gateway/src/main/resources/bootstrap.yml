@@ -40,8 +40,8 @@ spring:
       datasource:
         ds1:
           nacos:
-            username: nacos
-            password: nacos
+            username: ${SPRING_CLOUD_NACOS_CONFIG_USERNAME:nacos}
+            password: ${SPRING_CLOUD_NACOS_CONFIG_PASSWORD:}
             server-addr: ${SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR:localhost:18848}
             dataId: sentinel-ruoyi-gateway
             groupId: DEFAULT_GROUP
@@ -50,8 +50,8 @@ spring:
         # 熔断降级规则（AI 路由 CircuitBreaker 使用）
         ds-degrade:
           nacos:
-            username: nacos
-            password: nacos
+            username: ${SPRING_CLOUD_NACOS_CONFIG_USERNAME:nacos}
+            password: ${SPRING_CLOUD_NACOS_CONFIG_PASSWORD:}
             server-addr: ${SPRING_CLOUD_NACOS_CONFIG_SERVER_ADDR:localhost:18848}
             dataId: sentinel-ruoyi-gateway-degrade
             groupId: DEFAULT_GROUP

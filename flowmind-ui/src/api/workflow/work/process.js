@@ -19,11 +19,12 @@ export function getProcessForm(query) {
 }
 
 // 部署流程实例
-export function startProcess(processDefId,data) {
+export function startProcess(processDefId, data, submissionId) {
   return request({
     url: '/flowable/process/start/' + processDefId,
     method: 'post',
-    data: data
+    data,
+    headers: submissionId ? { 'Idempotency-Key': submissionId } : undefined
   });
 }
 

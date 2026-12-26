@@ -55,7 +55,7 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="发起" placement="top">
-              <el-button link type="primary" icon="VideoPlay" @click="handleStart(scope.row)" v-hasPermi="['workflow:process:start']"></el-button>
+              <el-button link type="primary" icon="VideoPlay" title="发起" aria-label="发起" @click="handleStart(scope.row)" v-hasPermi="['workflow:process:start']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>

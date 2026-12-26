@@ -1,6 +1,16 @@
 import { getToken } from '@/utils/auth'
 import { promptRelogin } from '@/utils/relogin'
 
+/** 所有流式传输故障（连接失败 / 读流中断 / 未收到结束事件）统一使用这句文案 */
+export const STREAM_NETWORK_ERROR_MESSAGE = '网络连接中断，请稍后重试'
+
+/** 构造带可重试标记的错误：retryable=true 表示网络层故障，调用方可自动重试一次 */
+function streamError(message, retryable) {
+  const error = new Error(message)
+  error.retryable = retryable
+  return error
+}
+
 /**
  * 取后端返回的**面向用户**文案。
  *
@@ -29,12 +39,13 @@ async function raiseHttpError(response) {
 
   if (response.status === 401) {
     promptRelogin()
-    throw new Error('登录状态已过期，请重新登录')
+    throw streamError('登录状态已过期，请重新登录', false)
   }
   const message = userFacingMessage(body)
-  if (message) throw new Error(message)
-  throw new Error(
-    response.status >= 500 ? '服务暂时不可用，请稍后重试' : '请求参数有误，请稍后重试'
+  if (message) throw streamError(message, false)
+  throw streamError(
+    response.status >= 500 ? '服务暂时不可用，请稍后重试' : '请求参数有误，请稍后重试',
+    false
   )
 }
 
@@ -59,14 +70,14 @@ export async function postSse(path, data, onEvent, options = {}) {
     if (error?.name === 'AbortError') throw error
     // fetch 失败时抛的是原生英文文案（如 "Failed to fetch"），不能直接给用户看
     console.error('SSE 连接失败:', error)
-    throw new Error('无法连接到服务，请检查网络后重试')
+    throw streamError(STREAM_NETWORK_ERROR_MESSAGE, true)
   }
 
   if (!response.ok) {
     await raiseHttpError(response)
   }
   if (!response.body) {
-    throw new Error('浏览器不支持流式响应')
+    throw streamError('浏览器不支持流式响应', false)
   }
 
   const reader = response.body.getReader()
@@ -94,7 +105,11 @@ export async function postSse(path, data, onEvent, options = {}) {
 
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      const { done, value } = await reader.read().catch(error => {
+        if (error?.name === 'AbortError') throw error
+        console.error('SSE 响应读取失败:', error)
+        throw streamError(STREAM_NETWORK_ERROR_MESSAGE, true)
+      })
       buffer += decoder.decode(value || new Uint8Array(), { stream: !done })
       buffer = buffer.replace(/\r\n/g, '\n')
 
@@ -110,7 +125,7 @@ export async function postSse(path, data, onEvent, options = {}) {
         const rest = buffer.trim()
         if (rest) dispatchChunk(rest)
         buffer = ''
-        if (!receivedTerminalEvent) throw new Error('流式响应意外中断')
+        if (!receivedTerminalEvent) throw streamError(STREAM_NETWORK_ERROR_MESSAGE, true)
         completed = true
         break
       }

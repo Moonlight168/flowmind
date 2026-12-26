@@ -11,12 +11,17 @@ mock 点：
 """
 
 import importlib
+import json
+from copy import deepcopy
+from threading import Event
 from typing import Any
 
 import httpx
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
+from lxml import etree
 
+from app.api import design as design_api
 from app.design.intent import Intent
 
 # 用 importlib 获取真实模块（避免模块名与变量名冲突导致拿到编译图对象）
@@ -114,6 +119,65 @@ _FLOW_GRAPH = {
 _FLOW_RESULT = {"operations": [{"op": "replace_graph", **_FLOW_GRAPH}]}
 
 
+def test_leave_demo_repeatedly_fills_missing_bindings(
+    chain, monkeypatch: pytest.MonkeyPatch, client, auth_headers: dict[str, str]
+) -> None:
+    variants = ({}, {"assignee": " "}, {"candidate_groups": ["unavailable"]})
+    results = []
+    for assignment in variants:
+        result = deepcopy(_FLOW_RESULT)
+        result["operations"][0]["nodes"][0].pop("form_key")
+        task = result["operations"][0]["nodes"][1]
+        task.pop("candidate_groups")
+        task.update({"name": "主管审批", **assignment})
+        results.append(result)
+    _mock_llm(monkeypatch, results)
+    monkeypatch.setattr(design_api, "limited_events", lambda _user, events: events)
+    monkeypatch.setattr(
+        _FakeBackendService,
+        "search_forms",
+        lambda self, *_: [{"formId": 42, "formName": "员工请假申请单"}],
+    )
+
+    for index in range(len(variants)):
+        response = client.post(
+            "/design/flow",
+            json={
+                "user_input": "创建员工请假审批演示流程",
+                "thread_id": f"demo_{index}",
+                "leave_demo": True,
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 200
+        events = [
+            json.loads(line[6:])
+            for line in response.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        phases = [event["phase"] for event in events if event["type"] == "progress"]
+        assert phases == ["prepare", "design", "review", "format"]
+        done = events[-1]
+        assert (done["type"], done["status"]) == ("done", "ready")
+        data = done["form_data"]
+        task = next(node for node in data["nodes"] if node["type"] == "USER_TASK")
+        assert (task["assignee"], task["candidate_groups"]) == (
+            auth_headers["user_id"],
+            [],
+        )
+        xml = etree.fromstring(data["bpmn_xml"].encode())
+        task_element = xml.find(".//{*}userTask")
+        start_element = xml.find(".//{*}startEvent")
+        assert start_element is not None
+        assert start_element.get("{http://flowable.org/bpmn}formKey") == "key_42"
+        assert task_element is not None
+        assert (
+            task_element.get("{http://flowable.org/bpmn}assignee")
+            == auth_headers["user_id"]
+        )
+        assert len(xml.findall(".//{*}sequenceFlow")) == 2
+
+
 def test_stream_design_workflow(chain, monkeypatch):
     """流式：进度事件序列（prepare→design→review→format）+ done 事件带完整结果"""
     _mock_llm(monkeypatch, [_FLOW_RESULT])
@@ -133,6 +197,25 @@ def test_stream_design_workflow(chain, monkeypatch):
     assert phases == ["prepare", "design", "review", "format"]
 
 
+def test_design_progress_is_sent_while_model_is_pending(chain, monkeypatch) -> None:
+    release_model = Event()
+    _mock_llm(monkeypatch, [_FLOW_RESULT])
+
+    def wait_for_progress(**kwargs: object) -> dict:
+        assert release_model.wait(4), "设计进度在模型调用结束前应已到达"
+        return _FLOW_RESULT
+
+    monkeypatch.setattr(react_agent_node, "run_react_agent", wait_for_progress)
+    events = stream_design_workflow("flow_design", "设计请假审批流程", "progress-check")
+    try:
+        assert next(events)["phase"] == "prepare"
+        assert next(events)["phase"] == "design"
+    finally:
+        release_model.set()
+
+    assert list(events)[-1]["status"] == "ready"
+
+
 def test_flow_design_full_chain(chain, monkeypatch):
     """flow_design 完整链路：design → review → format → 含 bpmn_xml"""
     _mock_llm(monkeypatch, [_FLOW_RESULT])
@@ -140,7 +223,11 @@ def test_flow_design_full_chain(chain, monkeypatch):
         "flow_design",
         "设计一个请假审批流程",
         thread_id="test-flow-1",
-        current_form_data={"modelName": "请假审批", "code": "leave"},
+        current_form_data={
+            "modelName": "请假审批",
+            "code": "leave",
+            "modelKey": "leave_qa",
+        },
         mode="design",
     )
     assert result["intent"] == "success"
@@ -149,9 +236,31 @@ def test_flow_design_full_chain(chain, monkeypatch):
     assert len(form_data["nodes"]) == 3
     assert form_data["modelName"] == "请假审批"  # 前端基本信息保留
     assert "bpmn2:process" in form_data["bpmn_xml"]
-    # DI 图不应残留重映射前的 startEvent/endEvent shape
-    assert 'bpmnElement="startEvent"' not in form_data["bpmn_xml"]
-    assert 'bpmnElement="endEvent"' not in form_data["bpmn_xml"]
+    xml = etree.fromstring(form_data["bpmn_xml"].encode())
+    assert xml.find(".//{*}startEvent").get("id") == "startEvent"
+    assert xml.find(".//{*}endEvent").get("id") == "endEvent"
+    shapes = {shape.get("bpmnElement") for shape in xml.findall(".//{*}BPMNShape")}
+    assert shapes == {"startEvent", "node_approve", "endEvent"}
+
+
+def test_missing_approver_returns_actionable_clarification(chain, monkeypatch) -> None:
+    missing = deepcopy(_FLOW_RESULT)
+    missing["operations"][0]["nodes"][1].pop("candidate_groups")
+    _mock_llm(monkeypatch, [missing])
+    events = list(
+        stream_design_workflow(
+            "flow_design",
+            "设计请假审批流程",
+            "needs-approver",
+            current_form_data={},
+            mode="design",
+        )
+    )
+    result = events[-1]
+    assert result["status"] == "needs_input"
+    assert result["target"] == "node_approve"
+    assert "由谁审批" in result["message"]
+    assert result["choices"] == ["由流程发起人审批", "由部门经理角色审批"]
 
 
 def test_model_failure_returns_safe_error(
@@ -279,10 +388,15 @@ def test_category_design_full_chain(chain, monkeypatch):
 
 
 def test_review_rejects_invalid_then_retry(chain, monkeypatch):
-    """非法输出（START_EVENT 缺 form_key）→ review 失败 → 重跑 design → 通过"""
+    """非法输出（孤立节点/坏连线）→ review 失败 → 重跑 design → 通过"""
     invalid = {
         "nodes": [
-            {"id": "startEvent", "name": "开始", "type": "START_EVENT"},  # 缺 form_key
+            {
+                "id": "startEvent",
+                "name": "开始",
+                "type": "START_EVENT",
+                "form_key": "form1",
+            },
             {
                 "id": "node_approve",
                 "name": "审批",
@@ -327,7 +441,12 @@ def test_review_dead_loop(chain, monkeypatch):
     """连续相同错误会安全失败，且不返回未通过校验的草稿。"""
     invalid = {
         "nodes": [
-            {"id": "startEvent", "name": "开始", "type": "START_EVENT"},  # 缺 form_key
+            {
+                "id": "startEvent",
+                "name": "开始",
+                "type": "START_EVENT",
+                "form_key": "form1",
+            },
             {
                 "id": "node_approve",
                 "name": "审批",

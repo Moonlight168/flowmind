@@ -26,6 +26,8 @@ import com.ruoyi.flowable.workflow.service.IWfTaskService;
 import com.ruoyi.system.api.RemoteUserService;
 import com.ruoyi.system.api.domain.SysUser;
 import com.ruoyi.system.api.model.LoginUser;
+import com.ruoyi.flowable.workflow.service.WorkflowFormService;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -66,6 +68,9 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
     private final IWfCopyService copyService;
 
     @Autowired
+    private WorkflowFormService workflowForms;
+
+    @Autowired
     private ProcessAccessService processAccess;
 
     /**
@@ -97,6 +102,12 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
             : Collections.emptySet();
         // 获取 bpmn 模型
         BpmnModel bpmnModel = repositoryService.getBpmnModel(task.getProcessDefinitionId());
+        if (StringUtils.isNotBlank(task.getFormKey()) && !DelegationState.PENDING.equals(task.getDelegationState())) {
+            ProcessDefinition definition = repositoryService.createProcessDefinitionQuery()
+                .processDefinitionId(task.getProcessDefinitionId()).singleResult();
+            workflowForms.validate(definition.getDeploymentId(), task.getTaskDefinitionKey(),
+                task.getFormKey(), taskBo.getVariables());
+        }
         identityService.setAuthenticatedUserId(TaskUtils.getUserId());
         if (DelegationState.PENDING.equals(task.getDelegationState())) {
             taskService.addComment(taskBo.getTaskId(), taskBo.getProcInsId(), FlowComment.DELEGATE.getType(), taskBo.getComment());
@@ -657,8 +668,7 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
      * @param variables 流程参数
      */
     @Override
-    public void startFirstTask(ProcessInstance processInstance, Map<String, Object> variables) {
-        // 若第一个用户任务为发起人，则自动完成任务
+    public void startFirstTask(ProcessInstance processInstance, StartEvent start, Map<String, Object> variables) {
         List<Task> tasks = taskService.createTaskQuery().processInstanceId(processInstance.getProcessInstanceId()).list();
         if (CollUtil.isNotEmpty(tasks)) {
             String userIdStr = (String) variables.get(TaskConstants.PROCESS_INITIATOR);
@@ -670,12 +680,21 @@ public class WfTaskServiceImpl extends FlowServiceFactory implements IWfTaskServ
                 currentNickname=loginUser.getSysUser().getNickName();
             }
             for (Task task : tasks) {
-                if (StrUtil.equals(task.getAssignee(), userIdStr)) {
+                if (StrUtil.equals(task.getAssignee(), userIdStr) && isSubmissionTask(start, task)) {
                     taskService.addComment(task.getId(), processInstance.getProcessInstanceId(), FlowComment.NORMAL.getType(), currentNickname+ "发起流程申请");
                     taskService.complete(task.getId(), variables);
                 }
             }
         }
+    }
+
+    private boolean isSubmissionTask(StartEvent start, Task task) {
+        if (start == null || StrUtil.isBlank(start.getFormKey())) {
+            return true;
+        }
+        // 已提交开始表单时，只自动完成紧随开始节点、且复用这张表单的申请任务。
+        return StrUtil.equals(start.getFormKey(), task.getFormKey())
+            && start.getOutgoingFlows().stream().anyMatch(flow -> Objects.equals(flow.getTargetRef(), task.getTaskDefinitionKey()));
     }
 
     /**

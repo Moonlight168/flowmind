@@ -1,5 +1,7 @@
 package com.ruoyi.flowable.workflow.controller;
 
+import com.ruoyi.common.security.annotation.RequiresPermissions;
+
 import com.ruoyi.common.core.domain.R;
 import com.ruoyi.common.core.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.web.controller.BaseController;
@@ -52,6 +54,7 @@ public class WfCategoryController extends BaseController {
     /**
      * 导出流程分类列表
      */
+    @RequiresPermissions("workflow:category:list")
     @PostMapping("/export")
     public void export(@Validated WfCategory category, HttpServletResponse response) {
         List<WfCategoryVo> list = categoryService.queryList(category);
@@ -63,6 +66,7 @@ public class WfCategoryController extends BaseController {
      * 获取流程分类详细信息
      * @param categoryId 分类主键
      */
+    @RequiresPermissions("workflow:category:query")
     @GetMapping("/{categoryId}")
     public R<WfCategoryVo> getInfo(@NotNull(message = "主键不能为空") @PathVariable("categoryId") Long categoryId) {
         return R.ok(categoryService.queryById(categoryId));
@@ -71,6 +75,7 @@ public class WfCategoryController extends BaseController {
     /**
      * 新增流程分类
      */
+    @RequiresPermissions("workflow:category:add")
     @PostMapping
     public AjaxResult add(@Validated @RequestBody WfCategory category) {
         if (!categoryService.checkCategoryCodeUnique(category)) {
@@ -82,6 +87,7 @@ public class WfCategoryController extends BaseController {
     /**
      * 修改流程分类
      */
+    @RequiresPermissions("workflow:category:edit")
     @PutMapping()
     public AjaxResult edit(@Validated @RequestBody WfCategory category) {
         if (!categoryService.checkCategoryCodeUnique(category)) {
@@ -94,6 +100,7 @@ public class WfCategoryController extends BaseController {
      * 删除流程分类
      * @param categoryIds 分类主键串
      */
+    @RequiresPermissions("workflow:category:remove")
     @DeleteMapping("/{categoryIds}")
     public AjaxResult remove(@NotEmpty(message = "主键不能为空") @PathVariable Long[] categoryIds) {
         return toAjax(categoryService.deleteWithValidByIds(Arrays.asList(categoryIds), true));

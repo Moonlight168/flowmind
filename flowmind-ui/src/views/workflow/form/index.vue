@@ -27,7 +27,7 @@
         </el-row>
       </template>
 
-      <el-table v-loading="loading" :data="formList" @selection-change="handleSelectionChange">
+      <el-table v-loading="loading" :data="formList" :empty-text="loading ? '' : '暂无数据'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="表单主键" align="center" prop="formId" v-if="false" />
         <el-table-column label="表单名称" align="center" prop="formName" />
@@ -35,13 +35,13 @@
         <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="详情" placement="top">
-              <el-button link type="primary" icon="View" @click="handleDetail(scope.row)" v-hasPermi="['workflow:form:query']"></el-button>
+              <el-button link type="primary" icon="View" title="详情" aria-label="详情" @click="handleDetail(scope.row)" v-hasPermi="['workflow:form:query']"></el-button>
             </el-tooltip>
             <el-tooltip content="修改" placement="top">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:form:edit']"></el-button>
+              <el-button link type="primary" icon="Edit" title="修改" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:form:edit']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:form:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:form:remove']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -74,9 +74,10 @@
             <el-button size="small" :aria-pressed="mobileSettingsOpen" @click="toggleMobileSettings">属性</el-button>
           </div>
           <el-button type="primary" plain @click="handleAiDesign">AI 设计</el-button>
-          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="dialog.visible = true">保存</el-button>
+          <el-button type="success" plain :disabled="Boolean(aiPreviewData)" @click="openSaveDialog">保存</el-button>
         </div>
         <v-form-designer
+          :key="designerKey"
           ref="vfDesignerRef"
           class="fm-vform-designer"
           :resetFormJson="true"
@@ -126,7 +127,7 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button type="primary" @click="submitForm">确 定</el-button>
+          <el-button type="primary" :loading="formSaving" @click="submitForm">确 定</el-button>
           <el-button @click="cancel">取 消</el-button>
         </div>
       </template>
@@ -159,6 +160,18 @@ const vfDesignerRef = ref(null);
 const vfRenderRef = ref(null);
 const formFormRef = ref();
 const queryFormRef = ref();
+const designerKey = ref(0);
+const formSaving = ref(false);
+
+/** 整份替换设计器 JSON 时重建实例：
+ *  vform3 的 setFormJson 会复用旧字段组件，导致「必填--」后红星与旧校验提示残留。 */
+const replaceDesignerJson = (formJson) => {
+  designerKey.value += 1;
+  nextTick(() => {
+    vfDesignerRef.value?.setFormJson?.(formJson);
+    positionDesignerActions();
+  });
+};
 
 const designerConfig = reactive({
   externalLink: false,
@@ -188,6 +201,8 @@ const aiDesignProgress = ref('');
 const demoSession = ref(null);
 const initialPrompt = ref('');
 const skipDesignerCloseConfirm = ref(false);
+/** 设计器加载完成时的 JSON 快照：vform3 会补齐默认配置，不能直接和保存的原始 content 比较 */
+const designerBaselineJson = ref('');
 const userStore = useUserStore();
 const render = reactive({
   visible: false,
@@ -218,18 +233,21 @@ const data = reactive({
 
 const { queryParams, form, rules } = toRefs(data);
 
-/** 查询岗位列表 */
+/** 查询表单列表 */
 const getList = async () => {
   loading.value = true;
-  const res = await listForm(queryParams.value);
-  formList.value = res.rows;
-  total.value = res.total;
-  loading.value = false;
+  try {
+    const res = await listForm(queryParams.value);
+    formList.value = res.rows;
+    total.value = res.total;
+  } finally {
+    loading.value = false;
+  }
 }
-/** 取消按钮 */
+/** 取消按钮：只关闭保存弹窗，不能清空当前表单的 formId/formName，否则再次保存会丢名称甚至变成新增 */
 const cancel = () => {
-  reset();
   dialog.visible = false;
+  nextTick(() => formFormRef.value?.clearValidate?.());
 }
 /** 表单重置 */
 const reset = () => {
@@ -256,15 +274,18 @@ const handleSelectionChange = (selection) => {
 /** 新增表单操作 */
 const handleAdd = () => {
   designer.visible = true;
+  designerBaselineJson.value = '';
   nextTick(() => {
     reset();
     if (vfDesignerRef.value && vfDesignerRef.value.clearDesigner) {
       vfDesignerRef.value.clearDesigner();
+      nextTick(captureDesignerBaseline);
     } else {
       console.warn('v-form-designer component is not ready yet');
       setTimeout(() => {
         if (vfDesignerRef.value && vfDesignerRef.value.clearDesigner) {
           vfDesignerRef.value.clearDesigner();
+          nextTick(captureDesignerBaseline);
         }
       }, 500);
     }
@@ -273,6 +294,7 @@ const handleAdd = () => {
 /** 修改表单操作 */
 const handleUpdate = (row) => {
   designer.visible = true;
+  designerBaselineJson.value = '';
   nextTick(async () => {
     try {
       const formId = row?.formId || ids.value[0];
@@ -281,11 +303,13 @@ const handleUpdate = (row) => {
 
       if (vfDesignerRef.value && vfDesignerRef.value.setFormJson) {
         vfDesignerRef.value.setFormJson(form.value.content);
+        nextTick(captureDesignerBaseline);
       } else {
         console.warn('v-form-designer component is not ready yet');
         setTimeout(() => {
           if (vfDesignerRef.value && vfDesignerRef.value.setFormJson) {
             vfDesignerRef.value.setFormJson(form.value.content);
+            nextTick(captureDesignerBaseline);
           }
         }, 500);
       }
@@ -311,16 +335,29 @@ const handleDetail = (row) => {
     }
   });
 }
+/** 打开保存弹窗时保留当前表单信息，并清理上一次的校验提示 */
+const openSaveDialog = () => {
+  dialog.title = '保存表单';
+  dialog.visible = true;
+  nextTick(() => formFormRef.value?.clearValidate?.());
+}
 /** 提交表单操作 */
-const submitForm = () => {
+const submitForm = async () => {
+  if (formSaving.value) return;
   if (!vfDesignerRef.value || !vfDesignerRef.value.getFormJson) {
     console.error('v-form-designer component is not available');
     return;
   }
-
-  const formJson = vfDesignerRef.value.getFormJson();
-  form.value.content = JSON.stringify(formJson);
-  nextTick(async () => {
+  try {
+    await formFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  if (formSaving.value) return;
+  formSaving.value = true;
+  try {
+    const formJson = vfDesignerRef.value.getFormJson();
+    form.value.content = JSON.stringify(formJson);
     form.value.formId ? await updateForm(form.value) : await addForm(form.value);
     proxy?.$modal.msgSuccess("操作成功");
     // 设计已落定，本轮 AI 会话结束：清前端记录与后端 checkpoint
@@ -329,7 +366,9 @@ const submitForm = () => {
     skipDesignerCloseConfirm.value = true;
     designer.visible = false;
     getList();
-  })
+  } finally {
+    formSaving.value = false;
+  }
 }
 /** 删除按钮操作 */
 const handleDelete = async (row) => {
@@ -376,9 +415,7 @@ const handleAiFill = (data) => {
   form.value.content = JSON.stringify(formJson);
 
   // 加载到设计器（如设计器已挂载）
-  if (vfDesignerRef.value?.setFormJson) {
-    vfDesignerRef.value.setFormJson(formJson);
-  }
+  replaceDesignerJson(formJson);
   aiPreviewData.value = null;
 };
 
@@ -388,17 +425,15 @@ const handleAiPreview = (data) => {
     widgetList: data?.widgetList || [],
     formConfig: data?.formConfig || {}
   };
-  vfDesignerRef.value?.setFormJson?.(formJson);
+  replaceDesignerJson(formJson);
 };
 
 const discardAiPreview = () => {
   if (!aiPreviewData.value) return;
-  if (vfDesignerRef.value?.setFormJson) {
-    const baseline = form.value.content
-      ? JSON.parse(form.value.content)
-      : { widgetList: [], formConfig: {} };
-    vfDesignerRef.value.setFormJson(baseline);
-  }
+  const baseline = form.value.content
+    ? JSON.parse(form.value.content)
+    : { widgetList: [], formConfig: {} };
+  replaceDesignerJson(baseline);
   aiPreviewData.value = null;
 };
 
@@ -439,12 +474,23 @@ const positionDesignerActions = () => {
   };
 };
 
-/** 表单设计器打开后 */
+/** 记录设计器当前未编辑状态，作为关闭时判断是否有未保存更改的基线 */
+const captureDesignerBaseline = () => {
+  const current = vfDesignerRef.value?.getFormJson?.();
+  if (current && Object.keys(current).length > 0) {
+    designerBaselineJson.value = JSON.stringify(current);
+  }
+};
+
+/** 设计器加载完成时的基线由 captureDesignerBaseline 维护 */
 const handleDesignerOpened = () => {
   // Dialog 完全打开后的回调，确保 DOM 已渲染
   mobileWidgetsOpen.value = false;
   mobileSettingsOpen.value = false;
-  nextTick(positionDesignerActions);
+  nextTick(() => {
+    positionDesignerActions();
+    captureDesignerBaseline();
+  });
   window.addEventListener('resize', positionDesignerActions);
   if (demoSession.value) {
     initialPrompt.value = FORM_DEMO_PROMPT;
@@ -457,6 +503,7 @@ const handleDesignerClosed = () => {
   window.removeEventListener('resize', positionDesignerActions);
   mobileWidgetsOpen.value = false;
   mobileSettingsOpen.value = false;
+  designerBaselineJson.value = '';
   initialPrompt.value = '';
   demoSession.value = null;
 };
@@ -472,10 +519,8 @@ const beforeCloseDesigner = (done) => {
     done();
   };
   const current = vfDesignerRef.value?.getFormJson?.();
-  const baseline = form.value.content
-    ? JSON.parse(form.value.content)
-    : { widgetList: [], formConfig: {} };
-  if (JSON.stringify(current || {}) === JSON.stringify(baseline || {})) {
+  const currentJson = JSON.stringify(current || {});
+  if (!designerBaselineJson.value || currentJson === designerBaselineJson.value) {
     closeAndClearSession();
     return;
   }
@@ -523,10 +568,43 @@ getList();
     align-items: center;
   }
 
-  /* 覆盖 VForm 3 组件库中的高度样式 */
-  :deep(.widget-collapse .el-collapse-item__content ul .container-widget-item),
-  :deep(.widget-collapse .el-collapse-item__content ul .field-widget-item) {
-    height: auto !important;
+  /* VForm 的 SVG 会受全局块级样式影响，组件名称随之掉到下一行。 */
+  :deep(.widget-collapse .el-collapse-item__content ul) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 2px 10px 6px;
+
+    &::after {
+      content: none;
+    }
+
+    > :is(.container-widget-item, .field-widget-item) {
+      display: flex;
+      align-items: center;
+      float: none;
+      width: auto;
+      height: auto;
+      min-height: 34px;
+      margin: 0;
+      padding: 5px 6px;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+
+      > span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .svg-icon {
+        flex: none;
+        margin: 0;
+      }
+    }
   }
 
   /* 修复字段操作按钮显示问题 */

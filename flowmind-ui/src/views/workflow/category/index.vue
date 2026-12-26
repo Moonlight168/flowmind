@@ -34,7 +34,7 @@
         </el-row>
       </template>
 
-      <el-table v-loading="loading" :data="categoryList" @selection-change="handleSelectionChange">
+      <el-table v-loading="loading" :data="categoryList" :empty-text="loading ? '' : '暂无数据'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="分类编号" align="center" prop="categoryId" v-if="true" />
         <el-table-column label="分类名称" align="center" prop="categoryName" />
@@ -43,10 +43,10 @@
         <el-table-column label="操作" align="center" width="150" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="修改" placement="top">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:category:edit']"></el-button>
+              <el-button link type="primary" icon="Edit" title="修改" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:category:edit']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:category:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:category:remove']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -54,7 +54,7 @@
       <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
     </el-card>
 
-    <!-- 添加或修改参数配置对话框 -->
+    <!-- 添加或修改流程分类对话框 -->
     <el-dialog :title="dialog.title" v-model="dialog.visible" width="500px" append-to-body>
       <el-form ref="categoryFormRef" :model="form" :rules="rules" label-width="80px">
         <el-form-item label="分类名称" prop="categoryName">
@@ -164,7 +164,7 @@ const handleSelectionChange = (selection) => {
 /** 新增按钮操作 */
 const handleAdd = () => {
   dialog.visible = true;
-  dialog.title = "添加参数";
+  dialog.title = "新增分类";
   nextTick(() => {
     reset();
   })
@@ -172,7 +172,7 @@ const handleAdd = () => {
 /** 修改按钮操作 */
 const handleUpdate = (row) => {
   dialog.visible = true;
-  dialog.title = "修改参数";
+  dialog.title = "修改分类";
   const categoryId = row?.categoryId || ids.value[0];
   nextTick(async () => {
     reset();
@@ -196,7 +196,7 @@ const submitForm = () => {
 /** 删除按钮操作 */
 const handleDelete = async (row) => {
   const categoryIds = row?.categoryId || ids.value;
-  await proxy?.$modal.confirm('是否确认删除参数编号为"' + categoryIds + '"的数据项？');
+  await proxy?.$modal.confirm('是否确认删除分类编号为"' + categoryIds + '"的数据项？');
   await delCategory(categoryIds);
   getList();
   proxy?.$modal.msgSuccess("删除成功");

@@ -12,11 +12,9 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.prebuilt import create_react_agent
 from pydantic import ValidationError
 
-from app.config import Task
 from app.config.settings import settings
-from app.design.spec import DESIGN_SPEC
-from app.design.tools import search_categories
-from app.domain.design_models import BasicDesign
+from app.core.auth_context import get_current_user
+from app.design.design_specs import resolve_spec
 from app.infra.logger import logger
 from app.infra.observability import langchain_config
 from app.llm import ModelExhaustedError, get_model_runtime
@@ -45,39 +43,39 @@ def run_react_agent(
         LLM 输出的业务 JSON（或 {"intent":"error", ...}）
     """
     runtime = get_model_runtime()
-
-    task_map = {
-        "flow_design": Task.FLOW_DESIGN_BASIC if mode == "basic" else Task.FLOW_DESIGN,
-        "form_design": Task.FORM_DESIGN,
-        "category_design": Task.CATEGORY_DESIGN,
-    }
-    task = task_map.get(design_type)
-    if not task:
-        raise ValueError(f"不支持的设计类型: {design_type}")
+    spec = resolve_spec(design_type, mode)
+    task = spec.task
 
     prompt_text = build_prompt(
         task, variables={"current_form_data": current_form_data or {}}
     )
-    if design_type == "flow_design" and mode == "design":
+    if spec.key == "flow_model":
         baseline = current_form_data or {}
-        if allow_full_replace or (not baseline.get("nodes") and not baseline.get("edges")):
+        if allow_full_replace or (
+            not baseline.get("nodes") and not baseline.get("edges")
+        ):
             prompt_text += (
                 "\n\n## 当前输出模式\n"
                 "必须使用唯一一个 `replace_graph` 操作输出完整 nodes 和 edges；"
                 "不得使用 `after_id`，不得引用历史节点 ID。"
+                "开始事件没有绑定现有表单时，必须同时在顶层输出 `new_forms`，"
+                "为开始节点生成完整表单草案（node_ids 包含开始节点 id），"
+                "不得留空 form_key。"
+            )
+        current_user = get_current_user()
+        if current_user is not None and current_user.user_id:
+            prompt_text += (
+                "\n\n## 当前登录用户\n"
+                f"当前登录用户：用户ID={current_user.user_id}，"
+                f"用户名={current_user.username}。\n"
+                "- 用户说“当前登录账号 / 当前登录用户 / 当前用户 / 我自己 / 本人”时，"
+                f'指的就是该用户，办理人 assignee 填 "{current_user.user_id}"。\n'
+                "- 用户按姓名或昵称指定审批人时，先调用 search_users 确认数字用户 ID；"
+                "无法确认或重名时不要把姓名写入 assignee，应追问真实用户 ID。"
             )
     full_messages = [{"role": "system", "content": prompt_text}, *messages]
-
-    # 选 schema + 工具集：basic 模式用 BasicDesign + 仅分类工具
-    if mode == "basic":
-        schema = BasicDesign
-        tools = [search_categories]
-    else:
-        spec = DESIGN_SPEC.get(design_type)
-        if not spec:
-            raise ValueError(f"不支持的设计类型: {design_type}")
-        schema = spec["schema"]
-        tools = spec["tools"]
+    schema = spec.schema
+    tools = list(spec.tools)
 
     last_error: Exception | None = None
     max_retry = settings.validation.structured_max_retry_count

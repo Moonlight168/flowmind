@@ -1,7 +1,14 @@
 """
 FlowMind 智能流程设计服务 - 校验器包
 
-提供 JSON 层结构校验器：Node/Edge/FormField/Category/BPMNXML + ValidatorPipeline。
+校验器按设计域分层：
+- baseline.py：增量修改的基线保留（flow_model / form）
+- category.py：流程分类设计（category_design）
+- flow_basic.py：流程基本信息（flow_design + basic）
+- flow/graph.py：流程图节点与连线（NODE_N* / EDGE_E*）
+- flow/bpmn_xml.py：BPMN XML 物化与校验（BPMN_V*）
+- form/field.py：表单字段与属性（FORM_FF*）
+- form/vform3.py：VForm3 文档可生成性（VFORM_V*）
 """
 
 from app.design.validators.base import (
@@ -11,22 +18,22 @@ from app.design.validators.base import (
     Validator,
     ValidatorContext,
 )
-from app.design.validators.baseline_validator import BaselineValidator
-from app.design.validators.bpmn_xml_validator import BPMNXMLValidator, build_category
-from app.design.validators.category_validator import CategoryValidator
-from app.design.validators.edge_validator import EdgeValidator
-from app.design.validators.form_field_validator import FormFieldValidator
-from app.design.validators.node_validator import NodeValidator
+from app.design.validators.baseline import BaselineValidator
+from app.design.validators.category import CategoryValidator, resolve_category_code
+from app.design.validators.flow.bpmn_xml import BPMNXMLValidator, build_category
+from app.design.validators.flow.graph import FlowGraphValidator
+from app.design.validators.flow_basic import FlowBasicValidator
+from app.design.validators.form.field import FormFieldValidator
+from app.design.validators.form.vform3 import VForm3Validator
 from app.design.validators.pipeline import ValidatorPipeline
-from app.design.validators.vform3_validator import VForm3Validator
 
 __all__ = [
     "BPMNXMLValidator",
     "BaselineValidator",
     "CategoryValidator",
-    "EdgeValidator",
+    "FlowBasicValidator",
+    "FlowGraphValidator",
     "FormFieldValidator",
-    "NodeValidator",
     "VForm3Validator",
     "ValidationError",
     "ValidationResult",
@@ -35,4 +42,5 @@ __all__ = [
     "ValidatorContext",
     "ValidatorPipeline",
     "build_category",
+    "resolve_category_code",
 ]

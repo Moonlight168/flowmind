@@ -15,6 +15,7 @@
       @element-click="elementClick"
       @init-finished="initModeler"
       @element-contextmenu="elementContextmenu"
+      @diagram-loaded="$emit('diagram-loaded')"
       @import-error="$emit('import-error', $event)"
       @save="onSaveProcess"
     >
@@ -151,7 +152,7 @@ export default {
     },
     // 监听 bpmnXml prop 变化并更新 xmlString
     updateBpmnXml(newVal) {
-      if (newVal && newVal !== this.xmlString) {
+      if (newVal !== this.xmlString) {
         this.xmlString = newVal;
       }
     },

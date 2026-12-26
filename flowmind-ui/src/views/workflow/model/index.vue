@@ -40,7 +40,7 @@
         </el-row>
       </template>
 
-      <el-table v-loading="loading" :data="modelList" @selection-change="handleSelectionChange">
+      <el-table v-loading="loading" :data="modelList" :empty-text="loading ? '' : '暂无数据'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="模型标识" align="center" prop="modelKey" :show-overflow-tooltip="true" />
         <el-table-column label="模型名称" align="center" :show-overflow-tooltip="true">
@@ -65,19 +65,19 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="修改" placement="top">
-              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:model:edit']"></el-button>
+              <el-button link type="primary" icon="Edit" title="修改" aria-label="修改" @click="handleUpdate(scope.row)" v-hasPermi="['workflow:model:edit']"></el-button>
             </el-tooltip>
             <el-tooltip content="删除" placement="top">
-              <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['workflow:model:remove']"></el-button>
+              <el-button link type="primary" icon="Delete" title="删除" aria-label="删除" @click="handleDelete(scope.row)" v-hasPermi="['workflow:model:remove']"></el-button>
             </el-tooltip>
             <el-tooltip content="设计" placement="top">
-              <el-button link type="primary" icon="Brush" @click="handleDesigner(scope.row)" v-hasPermi="['workflow:model:designer']"></el-button>
+              <el-button link type="primary" icon="Brush" title="设计流程图" aria-label="设计流程图" @click="handleDesigner(scope.row)" v-hasPermi="['workflow:model:designer']"></el-button>
             </el-tooltip>
             <el-tooltip content="部署" placement="top">
-              <el-button link type="primary" icon="Promotion" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
+              <el-button link type="primary" icon="Promotion" title="部署流程" aria-label="部署流程" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
             </el-tooltip>
             <el-tooltip content="历史" placement="top">
-              <el-button link type="primary" icon="Discount" @click="handleHistory(scope.row)" v-hasPermi="['workflow:model:list']"></el-button>
+              <el-button link type="primary" icon="Discount" title="版本历史" aria-label="版本历史" @click="handleHistory(scope.row)" v-hasPermi="['workflow:model:list']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -93,11 +93,13 @@
           <el-input v-model="form.modelKey" clearable disabled placeholder="请输入模型标识" />
         </el-form-item>
         <el-form-item label="模型名称" prop="modelName">
-          <el-input v-model="form.modelName" clearable :disabled="form.modelId !== undefined" placeholder="请输入模型名称" />
+          <el-input v-model="form.modelName" clearable placeholder="请输入模型名称" />
         </el-form-item>
         <el-form-item label="流程分类" prop="category">
           <el-select v-model="form.category" placeholder="请选择" clearable style="width:100%">
             <el-option v-for="item in categoryOptions" :key="item.categoryId" :label="item.categoryName" :value="item.code" />
+            <el-option v-if="form.aiDependencies?.categoryName && !categoryOptions.some(item => item.code === form.aiDependencies.categoryCode)"
+              :label="form.aiDependencies.categoryName + '（保存时创建）'" :value="form.aiDependencies.categoryCode" />
           </el-select>
         </el-form-item>
         <el-form-item label="描述" prop="description">
@@ -129,8 +131,8 @@
       class="fm-bpmn-dialog"
       append-to-body
       fullscreen
+      destroy-on-close
       :before-close="beforeCloseDesigner"
-      @opened="openDemoChat"
       @closed="demoSession = null"
     >
       <div :class="['ai-designer-wrap', { 'ai-designer-wrap--with-panel': aiDesignVisible }]">
@@ -140,12 +142,13 @@
           v-loading="designerLoading"
           :designer-form="designerForm.form"
           :bpmn-xml="designerPreviewData?.bpmn_xml || bpmnXml"
-          :show-save="!demoSession"
+          :show-save="!demoSession && designerReady"
           @save="onSaveDesigner"
+          @diagram-loaded="onDesignerLoaded"
           @import-error="onAiImportError"
         >
           <template #custom-buttons>
-            <el-button :size="'default'" :type="'primary'" icon="MagicStick" @click="handleAiDesign">AI 设计</el-button>
+            <el-button :size="'default'" :type="'primary'" icon="MagicStick" :disabled="!designerReady" @click="handleAiDesign">AI 设计</el-button>
           </template>
         </ProcessDesigner>
         <div v-if="aiDesigning" class="ai-design-mask">
@@ -163,6 +166,7 @@
       mode="design"
       :formData="designerFlowInfo"
       :session-id="demoSession"
+      :leave-demo="Boolean(demoSession)"
       :initial-prompt="initialPrompt"
       :get-current-baseline="getCurrentBaseline"
       @prompt-consumed="initialPrompt = ''"
@@ -174,7 +178,7 @@
     />
 
     <el-dialog :title="history.title" v-model="history.visible" append-to-body>
-      <el-table v-loading="historyLoading" :data="historyList" @selection-change="handleSelectionChange">
+      <el-table v-loading="historyLoading" :data="historyList" :empty-text="historyLoading ? '' : '暂无历史版本'" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" align="center" />
         <el-table-column label="模型标识" align="center" prop="modelKey" :show-overflow-tooltip="true" />
         <el-table-column label="模型名称" align="center" prop="modelName" :show-overflow-tooltip="true" />
@@ -189,10 +193,10 @@
         <el-table-column label="操作" width="180" align="center" class-name="small-padding fixed-width">
           <template #default="scope">
             <el-tooltip content="部署" placement="top">
-              <el-button link type="primary" icon="Promotion" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
+              <el-button link type="primary" icon="Promotion" title="部署" aria-label="部署" @click="handleDeploy(scope.row)" v-hasPermi="['workflow:model:deploy']"></el-button>
             </el-tooltip>
             <el-tooltip content="设为最新" placement="top">
-              <el-button link type="primary" icon="Star" @click="handleLatest(scope.row)" v-hasPermi="['workflow:model:save']"></el-button>
+              <el-button link type="primary" icon="Star" title="设为最新" aria-label="设为最新" @click="handleLatest(scope.row)" v-hasPermi="['workflow:model:save']"></el-button>
             </el-tooltip>
           </template>
         </el-table-column>
@@ -203,7 +207,12 @@
 
     <!-- 流程图 -->
     <el-dialog :title="processDialog.title" v-model="processDialog.visible" width="70%">
-      <ProcessViewer :key="`designer-${reloadIndex}`" :xml="processXml" :style="{height: '650px'}" />
+      <div v-if="!processXml" class="process-preview-empty">
+        <el-empty description="暂无流程图">
+          <el-button type="primary" @click="designFromPreview">进入设计</el-button>
+        </el-empty>
+      </div>
+      <ProcessViewer v-else :key="`designer-${reloadIndex}`" :xml="processXml" :style="{height: '650px'}" />
     </el-dialog>
   </div>
 </template>
@@ -215,6 +224,7 @@ import ProcessDesigner from "@/components/ProcessDesigner";
 import ProcessViewer from "@/components/ProcessViewer";
 import { useAiSessionStore } from '@/store/modules/aiSession';
 import AiChatWindow from "@/components/AiChatWindow/index.vue";
+import { createRequestId } from "@/utils/requestId";
 import useUserStore from "@/store/modules/user";
 import { useRoute } from 'vue-router';
 import { FLOW_DEMO_PROMPT, isFlowDemo } from '@/utils/designDemo';
@@ -230,7 +240,12 @@ const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 const categoryOptions = ref([]);
+const stagedDesign = ref();
+let basicSaveId;
+let designerSaveId;
+let designerRequest = 0;
 const designerLoading = ref(true);
+const designerReady = ref(false);
 const formSaving = ref(false);
 const bpmnXml = ref('');
 const persistedBpmnXml = ref('');
@@ -262,7 +277,8 @@ const dialog = reactive({
 
 const processDialog = reactive({
   visible: false,
-  title: '流程图'
+  title: '流程图',
+  row: null
 });
 
 const designer = reactive({
@@ -276,17 +292,18 @@ const history = reactive({
   title: ''
 });
 
-const initFormData={
+const createInitFormData = () => ({
   modelId: undefined,
   modelKey: `Process_${new Date().getTime()}`,
-  modelName: `业务流程_${new Date().getTime()}`,
+  modelName: '未命名流程',
   category: '',
   description: '',
   formType: undefined,
   formId: undefined,
   bpmnXml: '',
   newVersion: false
-}
+})
+const initFormData = createInitFormData()
 
 const data = reactive({
   form: {...initFormData},
@@ -298,8 +315,9 @@ const data = reactive({
     category: ''
   },
   rules: {
-    modelKey: [{ required: true, message: "岗位名称不能为空", trigger: "blur" }],
-    modelName: [{ required: true, message: "岗位编码不能为空", trigger: "blur" }],
+    modelKey: [{ required: true, message: "模型标识不能为空", trigger: "blur" }],
+    modelName: [{ required: true, message: "模型名称不能为空", trigger: "blur" }],
+    category: [{ required: true, message: "流程分类不能为空", trigger: "change" }],
   }
 });
 
@@ -333,8 +351,9 @@ const cancel = () => {
 }
 /** 表单重置 */
 const reset = () => {
-  form.value = {...initFormData};
-  modelFormRef.value.resetFields();
+  basicSaveId = undefined;
+  form.value = createInitFormData();
+  modelFormRef.value?.resetFields();
 }
 /** 搜索按钮操作 */
 const handleQuery = () => {
@@ -374,7 +393,7 @@ const handleUpdate = async (row) => {
 /** 删除按钮操作 */
 const handleDelete = async (row) => {
   const modelIds = row.modelId || ids.value;
-  await proxy?.$modal.confirm('是否确认删除参数编号为"' + modelIds + '"的数据项？');
+  await proxy?.$modal.confirm('是否确认删除模型编号为"' + modelIds + '"的数据项？');
   await delModel(modelIds);
   getList();
   proxy?.$modal.msgSuccess("删除成功");
@@ -390,20 +409,33 @@ const handleProcessView = async (row) => {
   reloadIndex.value++;
   // 发送请求，获取 xml
   const res = await getBpmnXml(row.modelId);
-  processXml.value = res.data;
+  processXml.value = res.data || '';
+  processDialog.row = row;
   processDialog.visible = true;
+}
+/** 空流程图预览中的入口：关闭预览并进入设计器 */
+const designFromPreview = () => {
+  const row = processDialog.row;
+  processDialog.visible = false;
+  if (row) handleDesigner(row);
 }
 /** 设计按钮操作 */
 const handleDesigner = async (row) => {
+  const request = ++designerRequest;
+  const res = await getBpmnXml(row.modelId);
+  if (request !== designerRequest) return;
+  stagedDesign.value = undefined;
+  designerSaveId = undefined;
   skipDesignerCloseConfirm.value = false;
+  designerPreviewData.value = null;
+  designerReady.value = false;
   reloadIndex.value++;
   designerForm.modelId = row.modelId;
   // 设置设计器表单信息
   designerForm.form.processName = row.modelName || '';
   designerForm.form.processKey = row.modelKey || '';
-  const res = await getBpmnXml(row.modelId);
   bpmnXml.value = res.data || '';
-  persistedBpmnXml.value = bpmnXml.value;
+  persistedBpmnXml.value = '';
   designerFlowInfo.value = {
     modelId: row.modelId,
     modelName: row.modelName,
@@ -458,7 +490,22 @@ const submitForm = async () => {
       formSaving.value = true;
       try {
       // 普通模式：直接保存模型
-      form.value.modelId ? await updateModel(form.value) : await addModel(form.value);
+      const data = { ...form.value };
+      if (data.aiDependencies?.categoryCode && data.category !== data.aiDependencies.categoryCode) {
+        data.aiDependencies = { ...data.aiDependencies, categoryName: null, categoryCode: null };
+      }
+      if (data.aiDependencies || data.bpmnXml) {
+        basicSaveId ??= createRequestId();
+        data.requestId = basicSaveId;
+      }
+      data.modelId ? await updateModel(data) : await addModel(data);
+      basicSaveId = undefined;
+      getCategoryList();
+      if (data.bpmnXml) {
+        skipDesignerCloseConfirm.value = true;
+        designer.visible = false;
+        aiDesignDialogRef.value?.clearMessages();
+      }
       proxy.$modal.msgSuccess("操作成功");
       // 基本信息已落定，本轮 AI 会话结束
       aiDesignBasicDialogRef.value?.clearMessages();
@@ -498,8 +545,11 @@ const onSaveDesigner = async (str) => {
     dialog.visible = true;
     dialog.title = "新增模型";
     form.value = {
-      ...initFormData,
-      modelName: designerForm.form.processName || '新流程',
+      ...createInitFormData(),
+      modelName: designerForm.form.processName || '未命名流程',
+      bpmnXml: saveXml,
+      aiDependencies: stagedDesign.value,
+      category: stagedDesign.value?.categoryCode,
       modelKey: designerForm.form.processKey || `Process_${new Date().getTime()}`
     };
     return;
@@ -510,19 +560,26 @@ const onSaveDesigner = async (str) => {
     modelId: designerForm.modelId,
     bpmnXml: saveXml
   }
-  proxy.$modal.confirm('是否将此模型保存为新版本？').then(() => {
-    confirmSave(dataBody, true)
-  }).catch(action => {
+  try {
+    await proxy.$modal.confirm('是否将此模型保存为新版本？', {
+      distinguishCancelAndClose: true
+    })
+    await confirmSave(dataBody, true)
+  } catch (action) {
+    // 取消按钮 = 不新建版本直接保存；右上角关闭/ESC = 放弃保存
     if (action === 'cancel') {
-      confirmSave(dataBody, false)
+      await confirmSave(dataBody, false)
     }
-  })
+  }
 }
 const confirmSave = async (body, newVersion) => {
   if (designerLoading.value) return;
   designerLoading.value = true;
   try {
-    await saveModel(Object.assign(body, { newVersion: newVersion }));
+    if (stagedDesign.value) designerSaveId ??= createRequestId();
+    await saveModel({ ...body, newVersion, aiDependencies: stagedDesign.value, requestId: designerSaveId });
+    designerSaveId = undefined;
+    getCategoryList();
     getList();
     proxy.$modal.msgSuccess("保存成功");
     // 流程设计已落定，本轮 AI 会话结束
@@ -543,6 +600,19 @@ const normalizeFlowXml = (xml) => String(xml || '')
   .replace(/>\s+</g, '><')
   .trim();
 
+const onDesignerLoaded = async () => {
+  if (designerReady.value) return;
+  const editor = modelDesignerRef.value;
+  const initialXml = await editor?.getCurrentXml();
+  if (editor !== modelDesignerRef.value || !initialXml) return;
+  persistedBpmnXml.value = initialXml;
+  designerReady.value = true;
+  if (demoSession.value) {
+    initialPrompt.value = FLOW_DEMO_PROMPT;
+    await handleAiDesign();
+  }
+};
+
 const beforeCloseDesigner = async (done) => {
   if (skipDesignerCloseConfirm.value) {
     skipDesignerCloseConfirm.value = false;
@@ -553,8 +623,13 @@ const beforeCloseDesigner = async (done) => {
     await aiDesignDialogRef.value?.clearMessages?.();
     done();
   };
+  // 快速体验只能看不能存：以预览态直接关闭，不弹「未保存」确认
+  if (demoSession.value) {
+    await closeAndClearSession();
+    return;
+  }
   const current = await modelDesignerRef.value?.getCurrentXml?.();
-  if (!current || normalizeFlowXml(current) === normalizeFlowXml(persistedBpmnXml.value)) {
+  if (!designerReady.value || !current || normalizeFlowXml(current) === normalizeFlowXml(persistedBpmnXml.value)) {
     await closeAndClearSession();
     return;
   }
@@ -578,6 +653,8 @@ const handleAiDesignBasic = () => {
 /** 基础信息表单 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFillBasic = (data) => {
   if (!data) return;
+  form.value.aiDependencies = data.aiDependencies;
+  basicSaveId = undefined;
   const flowName = data.flow_name || data.modelName;
   if (flowName) {
     form.value.modelName = flowName;
@@ -609,6 +686,7 @@ const getCurrentBaseline = async () => {
     modelName: designerForm.form.processName || designerFlowInfo.value.modelName || '',
     modelKey: designerForm.form.processKey || designerFlowInfo.value.modelKey || '',
     bpmnXml: latestXml,
+    aiDependencies: stagedDesign.value,
   };
 };
 
@@ -621,16 +699,11 @@ const handleAiDesign = async () => {
   aiDesignVisible.value = true;
 };
 
-const openDemoChat = async () => {
-  if (!demoSession.value) return;
-  persistedBpmnXml.value = await modelDesignerRef.value?.getCurrentXml() || '';
-  initialPrompt.value = FLOW_DEMO_PROMPT;
-  await handleAiDesign();
-};
-
 /** 可视化设计 AI 填充（兼容后端蛇形与版本快照的驼峰字段） */
 const handleAiFill = (data) => {
   if (!data) return;
+  stagedDesign.value = data.aiDependencies;
+  designerSaveId = undefined;
   // 填充 BPMN XML 到设计器
   const xml = data.bpmn_xml || data.bpmnXml;
   if (xml && xml.trim()) {
@@ -640,10 +713,6 @@ const handleAiFill = (data) => {
   const flowName = data.flow_name || data.flowName;
   if (flowName) {
     designerForm.form.processName = flowName;
-  }
-  const flowKey = data.flow_key || data.flowKey;
-  if (flowKey) {
-    designerForm.form.processKey = flowKey;
   }
   designerPreviewData.value = null;
 };
@@ -684,6 +753,10 @@ watch(() => dialog.visible, (val) => {
 // 监听设计器关闭：只收掉 AI 浮窗，会话保留（保存时才清）
 watch(() => designer.visible, (val) => {
   if (!val) {
+    stagedDesign.value = undefined;
+    designerPreviewData.value = null;
+    designerReady.value = false;
+    designerSaveId = undefined;
     aiDesignVisible.value = false;
     aiDesigning.value = false;
     aiDesignProgress.value = '';
@@ -693,6 +766,7 @@ watch(() => designer.visible, (val) => {
 
 watch(() => route.fullPath, () => {
   if (!isFlowDemo(route) || designer.visible || !checkPermi(['workflow:model:designer'])) return;
+  designerRequest++;
   const { demo, ...query } = route.query;
   const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
   demoSession.value = `demo_${id}`;
@@ -763,5 +837,12 @@ onMounted(async () => {
   to {
     transform: rotate(360deg);
   }
+}
+
+.process-preview-empty {
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

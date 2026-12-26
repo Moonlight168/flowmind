@@ -50,6 +50,8 @@ public interface ISysUserService
      */
     public SysUser selectUserById(Long userId);
 
+    List<SysUser> selectNicknames(List<Long> userIds);
+
     /**
      * 根据用户ID查询用户所属角色组
      * 
@@ -227,4 +229,11 @@ public interface ISysUserService
      * @return 用户信息集合
      */
     public List<SysUser> selectUserListByDeptIds(List<Long> deptIds);
+
+    /**
+     * 查询启用用户的审批人选项（不按当前登录用户数据权限过滤）
+     *
+     * @return 用户信息集合（仅填充 userId、userName、nickName、deptId、dept、status、delFlag）
+     */
+    public List<SysUser> selectUserOptions();
 }

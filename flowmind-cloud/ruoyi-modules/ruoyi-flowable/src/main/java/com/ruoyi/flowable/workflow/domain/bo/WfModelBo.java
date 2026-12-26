@@ -3,6 +3,7 @@ package com.ruoyi.flowable.workflow.domain.bo;
 import com.ruoyi.flowable.common.validate.AddGroup;
 import com.ruoyi.flowable.common.validate.EditGroup;
 import lombok.Data;
+import com.ruoyi.flowable.workflow.domain.dto.WfDesignDependencies;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -55,4 +56,6 @@ public class WfModelBo {
      * 是否保存为新版本
      */
     private Boolean newVersion;
+    private String requestId;
+    private WfDesignDependencies aiDependencies;
 }

@@ -13,13 +13,14 @@ FlowMind 智能审批服务 - 设计 Workflow
 - intent: 标识最终结果类型 (clarification/success/error)
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from secrets import token_hex
 from typing import Any
 
 import redis
 from langchain_core.messages import HumanMessage
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, StateGraph
 
 from app.config.settings import settings
@@ -36,7 +37,7 @@ from app.infra.observability import (
     observe_workflow,
     record_observation_output,
 )
-from app.integrations.backend import request_cache
+from app.integrations import request_cache
 from app.prompts import prompt_release
 
 LOCK_TTL_SECONDS = 600
@@ -101,7 +102,9 @@ def _thread_lock(thread_id: str) -> Iterator[None]:
             "会话锁服务暂时不可用，请稍后重试", stage="lock"
         ) from exc
     if not acquired:
-        raise FlowDesignException("请等待上一个请求完成后再发起新请求", stage="lock")
+        raise FlowDesignException(
+            "当前会话已有生成任务正在进行，请等待完成后再试", stage="lock"
+        )
     try:
         yield
     finally:
@@ -144,13 +147,47 @@ def _result_router(state: AppState) -> str:
     return "格式化"
 
 
+def _report_progress(
+    phase: str, message: str, node: Callable[[AppState], AppState]
+) -> Callable[[AppState], AppState]:
+    def run(state: AppState) -> AppState:
+        label = _design_progress_label(state)
+        retry = state.get("review_retry_count") or 0
+        # 进度文案不暴露内部重试次数，重试次数只留在校验日志里
+        text = (
+            f"正在重新生成{label}变更"
+            if phase == "design" and retry
+            else message.format(label=label)
+        )
+        get_stream_writer()({"type": "progress", "phase": phase, "message": text})
+        return node(state)
+
+    return run
+
+
+def _design_progress_label(state: AppState) -> str:
+    design_type = state.get("design_type", "")
+    if design_type == "flow_design" and state.get("mode") == "basic":
+        return "流程基本信息"
+    return _DESIGN_TYPE_LABELS.get(design_type, "设计")
+
+
 def create_design_workflow() -> StateGraph:
     workflow = StateGraph(AppState)
 
-    workflow.add_node("预处理", prepare_design_node)
-    workflow.add_node("设计生成", generate_node)
-    workflow.add_node("校验", review_node)
-    workflow.add_node("格式化", finalize_node)
+    workflow.add_node(
+        "预处理",
+        _report_progress("prepare", "正在读取当前{label}和会话", prepare_design_node),
+    )
+    workflow.add_node(
+        "设计生成", _report_progress("design", "正在生成{label}变更", generate_node)
+    )
+    workflow.add_node(
+        "校验", _report_progress("review", "正在校验{label}变更", review_node)
+    )
+    workflow.add_node(
+        "格式化", _report_progress("format", "正在组装结果", finalize_node)
+    )
 
     workflow.set_entry_point("预处理")
 
@@ -214,6 +251,7 @@ def _prepare_design_call(
         "mode": mode,
         "history_count": history_count,
         "allow_full_replace": allow_full_replace,
+        "leave_demo_assignee": kwargs.get("leave_demo_assignee"),
         "intent": "clarification",
         "review_retry_count": 0,
         "review_error_history": [],
@@ -312,7 +350,6 @@ def stream_design_workflow(
         kwargs,
     )
 
-    max_retry = settings.validation.review_max_retry_count
     logger.info(f"[stream] 开始执行 design_type={design_type}, thread_id={thread_id}")
 
     with (
@@ -338,55 +375,16 @@ def stream_design_workflow(
             tags=["design", design_type, mode, "stream"],
         ) as observation,
     ):
-        design_count = 0
-        last_error_count = 0
         # 本轮开始前的 checkpoint 消息数：用于算出本轮真实新增了几条
         before_state = design_workflow.get_state(config)
         before_count = (
-            len((before_state.values or {}).get("messages") or []) if before_state else 0
+            len((before_state.values or {}).get("messages") or [])
+            if before_state
+            else 0
         )
-        for step in design_workflow.stream(
-            initial_state, langchain_config(config), stream_mode="updates"
-        ):
-            for node_name, node_state in step.items():
-                if node_name == "预处理":
-                    yield {
-                        "type": "progress",
-                        "phase": "prepare",
-                        "message": "正在解析当前设计和会话上下文",
-                    }
-                elif node_name == "设计生成":
-                    design_count += 1
-                    if design_count == 1:
-                        yield {
-                            "type": "progress",
-                            "phase": "design",
-                            "message": "正在理解需求并生成流程结构",
-                        }
-                    else:
-                        yield {
-                            "type": "progress",
-                            "phase": "design",
-                            "message": f"发现 {last_error_count} 处问题，正在修正（第 {design_count - 1}/{max_retry} 次）",
-                        }
-                elif node_name == "校验":
-                    yield {
-                        "type": "progress",
-                        "phase": "review",
-                        "message": "正在校验流程结构",
-                    }
-                    review_info = (
-                        (node_state or {}).get("design_output", {}).get("review", {})
-                        if isinstance(node_state, dict)
-                        else {}
-                    )
-                    last_error_count = len(review_info.get("errors", []))
-                elif node_name == "格式化":
-                    yield {
-                        "type": "progress",
-                        "phase": "format",
-                        "message": "正在组装结果",
-                    }
+        yield from design_workflow.stream(
+            initial_state, langchain_config(config), stream_mode="custom"
+        )
 
         final_state = design_workflow.get_state(config)
         final_values = (final_state.values or {}) if final_state else {}
@@ -397,9 +395,7 @@ def stream_design_workflow(
         # 真实分支长度才是「指针 + 本轮新增」，前端拿它当下一轮的版本指针
         final_count = len(final_values.get("messages") or [])
         added = max(0, final_count - before_count)
-        branch_count = (
-            final_count if history_count is None else history_count + added
-        )
+        branch_count = final_count if history_count is None else history_count + added
         record_observation_output(observation, design_output)
         yield {
             "type": "done",

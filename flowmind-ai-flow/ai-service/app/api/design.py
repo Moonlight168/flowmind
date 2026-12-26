@@ -16,8 +16,10 @@ from fastapi.responses import StreamingResponse
 
 from app.api._sse import stream_error_event, to_async_stream
 from app.api.deps import require_auth
+from app.api.generation_quota import limited_events
 from app.core.auth import TokenUser
-from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode
+from app.core.exceptions import EXPECTED_RUNTIME_ERRORS, ErrorCode, FlowDesignException
+from app.design.operations import invalid_form_baseline_message
 from app.domain.dto import ResponseVO
 from app.domain.dto.design_request import DesignRequestDTO, RollbackRequestDTO
 from app.graph.design_graph import (
@@ -29,15 +31,18 @@ from app.infra.logger import generate_trace_id, logger, set_trace_id
 
 router = APIRouter(prefix="/design", tags=["设计"])
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+DESIGN_HEARTBEAT_INTERVAL_SECONDS = 15
 
 
-def _safe_stream_error(trace_id: str) -> str:
+def _safe_stream_error(
+    trace_id: str, message: str = "AI 服务暂时异常，请稍后重试"
+) -> str:
     event = {
         "type": "error",
         "status": "error",
         "error_type": ErrorCode.INTERNAL.value,
         "retryable": True,
-        "message": "AI 服务暂时异常，请稍后重试",
+        "message": message,
         "trace_id": trace_id,
     }
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
@@ -47,6 +52,19 @@ def _sse_response(content: Any) -> StreamingResponse:
     return StreamingResponse(
         content, media_type="text/event-stream", headers=SSE_HEADERS
     )
+
+
+def _input_error_event(trace_id: str, message: str) -> str:
+    """请求自带的基线数据不合法：返回可理解的输入错误，不伪装成服务故障。"""
+    event = {
+        "type": "error",
+        "status": "error",
+        "error_type": ErrorCode.INVALID_INPUT.value,
+        "retryable": False,
+        "message": message,
+        "trace_id": trace_id,
+    }
+    return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
 def _design_thread_id(
@@ -79,6 +97,12 @@ def _run_design_stream(
     thread_id = _design_thread_id(design_type, current_user, mode, payload.thread_id)
 
     def event_stream():
+        if design_type == "form_design":
+            invalid = invalid_form_baseline_message(payload.current_form_data)
+            if invalid:
+                logger.warning(f"表单设计基线结构不合法: {invalid}")
+                yield _input_error_event(trace_id, invalid)
+                return
         try:
             for event in stream_design_workflow(
                 design_type=design_type,
@@ -89,17 +113,32 @@ def _run_design_stream(
                 mode=payload.mode,
                 history_count=payload.history_count,
                 allow_full_replace=payload.allow_full_replace,
+                leave_demo_assignee=(
+                    str(current_user.user_id)
+                    if payload.leave_demo
+                    and design_type == "flow_design"
+                    and mode == "design"
+                    else None
+                ),
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except EXPECTED_RUNTIME_ERRORS as exc:
             # 兜底捕获全部异常：白名单外的异常类型（如 XML 解析错误）
             # 会穿透到桥接层导致流静默截断，这里统一转为 error 事件并记日志。
             logger.error(f"设计流式处理异常: {exc}", exc_info=True)
-            yield _safe_stream_error(trace_id)
+            if (
+                isinstance(exc, FlowDesignException)
+                and exc.details.get("stage") == "lock"
+            ):
+                yield _safe_stream_error(trace_id, exc.message)
+            else:
+                yield _safe_stream_error(trace_id)
 
     return _sse_response(
         to_async_stream(
-            event_stream(), on_error=lambda exc: stream_error_event(exc, trace_id)
+            limited_events(current_user.user_id, event_stream()),
+            on_error=lambda exc: stream_error_event(exc, trace_id),
+            heartbeat_interval=DESIGN_HEARTBEAT_INTERVAL_SECONDS,
         )
     )
 

@@ -36,7 +36,12 @@ class NacosRegistry:
         """初始化 Nacos 客户端"""
         if self._client is None:
             server_addr = settings.nacos.server_addr
-            self._client = nacos.NacosClient(server_addr)
+            if settings.nacos.username:
+                self._client = nacos.NacosClient(
+                    server_addr, username=settings.nacos.username, password=settings.nacos.password
+                )
+            else:
+                self._client = nacos.NacosClient(server_addr)
             logger.info(f"Nacos 客户端已初始化 - 地址：{server_addr}")
 
     def register(self) -> bool:

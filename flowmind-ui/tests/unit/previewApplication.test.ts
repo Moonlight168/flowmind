@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createPreviewApplication, createGeneratedForm } from '@/components/AiChatWindow/design/previewApplication'
+import { createPreviewApplication } from '@/components/AiChatWindow/design/previewApplication'
 
 function deferred() {
   let resolve!: (value: any) => void
@@ -47,26 +47,5 @@ describe('应用设计预览', () => {
     newer.resolve({})
     await newRun
     expect(busy).toHaveBeenLastCalledWith(false)
-  })
-
-  it('新建草案使用创建返回的 ID，保留模型生成的字段，不按名称查旧表单', async () => {
-    const add = vi.fn().mockResolvedValue({ code: 200, data: { formId: 99 } })
-    const draft = { form_name: '审批意见表', widgetList: [{ type: 'textarea' }], formConfig: {} }
-    const create = createGeneratedForm(add)
-    expect(await create(draft)).toEqual({ formId: 99 })
-    expect(JSON.parse(add.mock.calls[0][0].content).widgetList).toEqual(draft.widgetList)
-    expect(await create(draft)).toEqual({ formId: 99 })
-    expect(add).toHaveBeenCalledOnce()
-  })
-
-  it('创建失败允许重试，同名的不同草案分别创建', async () => {
-    const add = vi.fn().mockRejectedValueOnce(new Error('failed'))
-      .mockResolvedValue({ code: 200, data: { formId: 100 } })
-    const create = createGeneratedForm(add)
-    const draft = { form_name: '同名表单', widgetList: [] }
-    await expect(create(draft)).rejects.toThrow('failed')
-    await create(draft)
-    await create({ ...draft, widgetList: [{ type: 'input' }] })
-    expect(add).toHaveBeenCalledTimes(3)
   })
 })

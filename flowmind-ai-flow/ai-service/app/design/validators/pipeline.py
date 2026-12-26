@@ -21,11 +21,18 @@ class ValidatorPipeline:
     def run(self, output: dict, context: ValidatorContext) -> ValidationResult:
         errors: list[ValidationError] = []
         warnings: list[ValidationError] = []
+        manual_hints: list[dict[str, str]] = []
         for validator in self.validators:
             result = validator.validate(output, context)
             errors.extend(result.errors)
             warnings.extend(result.warnings)
-        return ValidationResult(is_valid=not errors, errors=errors, warnings=warnings)
+            manual_hints.extend(result.manual_hints)
+        return ValidationResult(
+            is_valid=not errors,
+            errors=errors,
+            warnings=warnings,
+            manual_hints=manual_hints,
+        )
 
     def detect_loop(
         self,

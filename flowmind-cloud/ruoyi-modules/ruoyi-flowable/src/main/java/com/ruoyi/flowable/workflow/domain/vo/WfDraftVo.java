@@ -80,5 +80,8 @@ public class WfDraftVo {
      */
     @ExcelProperty(value = "删除标志")
     private String delFlag;
+    private boolean versionSuspended;
+    private String latestDefinitionId;
+    private String latestDeployId;
 
 }

@@ -78,9 +78,14 @@ const router = useRouter()
 const { proxy } = getCurrentInstance()
 
 const prefillDemo = import.meta.env.VITE_DEMO_ENABLED === 'true'
+// 演示站预填低权限访客账号，避免公开 admin 凭据；生产构建通过环境变量注入
+const demoAccount = {
+  username: import.meta.env.VITE_DEMO_USERNAME || "demo",
+  password: import.meta.env.VITE_DEMO_PASSWORD || "Fm#Demo@2026"
+}
 const loginForm = ref({
-  username: "admin",
-  password: prefillDemo ? "admin" : "admin123",
+  username: prefillDemo ? demoAccount.username : "admin",
+  password: prefillDemo ? demoAccount.password : "admin123",
   rememberMe: false,
   code: "",
   uuid: ""

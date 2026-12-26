@@ -62,6 +62,17 @@ class RedisSettings(BaseSettings):
     )
 
 
+class GenerationQuotaSettings(BaseSettings):
+    """以账号为粒度共享的 AI 生成额度。零表示关闭对应限制。"""
+
+    concurrent: int = Field(default=0, ge=0)
+    daily: int = Field(default=0, ge=0)
+
+    model_config = SettingsConfigDict(
+        env_prefix="AI_QUOTA_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+
 class FallbackSettings(BaseSettings):
     """容错配置"""
 
@@ -150,6 +161,7 @@ class BackendSettings(BaseSettings):
     form_api_path: str = Field(default="/flowable/form")
     flow_model_api_path: str = Field(default="/flowable/model")
     role_api_path: str = Field(default="/system/role")
+    user_api_path: str = Field(default="/system/user")
     timeout: int = Field(default=30)
 
     model_config = SettingsConfigDict(
@@ -161,6 +173,8 @@ class BackendSettings(BaseSettings):
 
 
 class NacosSettings(BaseSettings):
+    username: str | None = None
+    password: str | None = None
     """Nacos 配置"""
 
     enabled: bool = Field(default=True)
@@ -263,6 +277,7 @@ class Settings(BaseSettings):
     )
 
     redis: RedisSettings = Field(default_factory=RedisSettings)
+    generation_quota: GenerationQuotaSettings = Field(default_factory=GenerationQuotaSettings)
     fallback: FallbackSettings = Field(default_factory=FallbackSettings)
     app: AppSettings = Field(default_factory=AppSettings)
     backend: BackendSettings = Field(default_factory=BackendSettings)

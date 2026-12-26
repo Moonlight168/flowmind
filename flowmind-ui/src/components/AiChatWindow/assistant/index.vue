@@ -22,10 +22,10 @@
       @update:model-value="handleVisibleChange"
     >
       <template #actions>
-        <el-button link type="info" @click="toggleHistoryList" title="历史对话" :disabled="isLoading">
+        <el-button link type="info" @click="toggleHistoryList" title="历史对话" :disabled="isLoading || openingHistory">
           <el-icon><List /></el-icon>
         </el-button>
-        <el-button link type="info" @click="handleNewChat" title="新建对话" :disabled="isLoading">
+        <el-button link type="info" @click="handleNewChat" title="新建对话" :disabled="isLoading || openingHistory">
           <el-icon><Plus /></el-icon>
         </el-button>
       </template>
@@ -86,7 +86,7 @@
                 link
                 type="danger"
                 :icon="Delete"
-                :size="12"
+                size="small"
                 title="删除"
                 @click.stop="handleDeleteHistory(session.thread_id)"
               />
@@ -105,6 +105,7 @@
           :key="message.id"
           :message="message"
         />
+        <p v-if="openingHistory" role="status" class="text-xs text-gray-500">正在加载所选对话</p>
         <Transition name="status-fade">
           <div v-if="isLoading && !hasStreamingContent" class="thinking-message" role="status" aria-live="polite">
             <div class="thinking-avatar">
@@ -129,16 +130,17 @@
             :rows="1"
             :maxlength="MAX_INPUT_LENGTH"
             placeholder="输入消息，按 Enter 发送"
-            @keydown.enter.exact.prevent="sendMessage"
-            :disabled="isLoading"
+            @keydown.enter.exact="sendMessage"
+            :disabled="isLoading || openingHistory"
             class="flex-1"
           />
         </div>
+        <el-button v-if="isLoading" type="info" plain class="flex-shrink-0" @click="stopChat">停止生成</el-button>
         <el-button
+          v-else
           type="primary"
           :icon="Promotion"
-          :loading="isLoading"
-          :disabled="!inputMessage.trim() || isLoading"
+          :disabled="!inputMessage.trim() || openingHistory"
           @click="sendMessage"
           class="send-button flex-shrink-0"
           aria-label="发送消息"
@@ -170,6 +172,9 @@ const aiSession = useAiSessionStore()
 const MAX_INPUT_LENGTH = 2000
 const isVisible = ref(false)
 const isLoading = ref(false)
+const openingHistory = ref(false)
+let historySelection = 0
+let activePrompt = ''
 const hasStreamingContent = ref(false)
 const inputMessage = ref('')
 const messages = ref([])
@@ -201,9 +206,7 @@ async function toggleVisible() {
   const ownerId = aiSession.ownerId
   if (!ownerId) return
   if (isVisible.value) {
-    isVisible.value = false
-    if (activeAiWindow.value === 'assistant') activeAiWindow.value = null
-    cancelCurrentRequest()
+    handleVisibleChange(false)
     return
   }
   // 打开：先恢复会话再显示窗口，避免先渲染顶部再跳到底部
@@ -226,7 +229,13 @@ function handleVisibleChange(val) {
   if (!val) {
     if (activeAiWindow.value === 'assistant') activeAiWindow.value = null
     cancelCurrentRequest()
+    cancelHistorySelection()
   }
+}
+
+function cancelHistorySelection() {
+  historySelection += 1
+  openingHistory.value = false
 }
 
 function cancelCurrentRequest() {
@@ -257,6 +266,7 @@ function toggleHistoryList() {
 
 // 新开聊天
 function handleNewChat() {
+  cancelHistorySelection()
   cancelCurrentRequest()
   aiSession.resetSession()
   // 生成新的 threadId
@@ -288,30 +298,31 @@ async function handleLoadHistoryList() {
 
 // 选择历史记录
 async function handleSelectHistory(session) {
+  if (session.thread_id === aiSession.threadId) return
   const ownerId = aiSession.ownerId
-  if (session.thread_id === aiSession.threadId) {
-    return
-  }
-
+  const selection = ++historySelection
   cancelCurrentRequest()
-  // 初始化会话
-  aiSession.initializeSession({ threadId: session.thread_id, targetPageType: null })
-  inputMessage.value = ''
+  openingHistory.value = true
   showHistoryList.value = false
 
   try {
     const res = await getAiFormState(session.thread_id)
-    if (aiSession.ownerId !== ownerId || aiSession.threadId !== session.thread_id) return
+    if (selection !== historySelection || aiSession.ownerId !== ownerId) return
     const state = res?.data || res || {}
     const messagesData = Array.isArray(state.messages) ? state.messages : []
-    messages.value = messagesData.map((msg, index) => createMessage({
+    aiSession.initializeSession({ threadId: session.thread_id, targetPageType: null })
+    inputMessage.value = ''
+    messages.value = messagesData.map(msg => createMessage({
       role: msg.type === 'human' ? 'user' : 'assistant',
       content: msg.content || ''
     }))
     scrollToBottom()
   } catch (error) {
+    if (selection !== historySelection || aiSession.ownerId !== ownerId) return
     console.error('加载历史会话失败:', error)
-    ElMessage.error('加载历史会话失败')
+    ElMessage.error('加载失败，已保留当前对话')
+  } finally {
+    if (selection === historySelection) openingHistory.value = false
   }
 }
 
@@ -429,8 +440,17 @@ function scrollToBottom() {
 }
 
 // 发送消息
-async function sendMessage() {
-  if (isLoading.value) return
+function stopChat() {
+  if (!requestController.value) return
+  if (!inputMessage.value) inputMessage.value = activePrompt
+  cancelCurrentRequest()
+  messages.value.push(createMessage({ role: 'assistant', content: '已停止接收本轮回复。' }))
+  scrollToBottom()
+}
+
+async function sendMessage(keyEvent) {
+  if (keyEvent?.isComposing || isLoading.value || openingHistory.value) return
+  keyEvent?.preventDefault?.()
 
   const content = inputMessage.value.trim()
   if (!content) return
@@ -442,6 +462,7 @@ async function sendMessage() {
   }))
 
   inputMessage.value = ''
+  activePrompt = content
   isLoading.value = true
   hasStreamingContent.value = false
   scrollToBottom()
@@ -485,15 +506,17 @@ async function sendMessage() {
     }, controller.signal)
 
   } catch (error) {
-    if (error?.name === 'AbortError') return
+    if (requestController.value !== controller || error?.name === 'AbortError') return
     console.error('AI 对话失败:', error)
+    const reason = error?.message || 'AI 服务暂时不可用，请稍后重试。'
+    if (!inputMessage.value) inputMessage.value = content
     if (aiMessageIndex === -1) {
       messages.value.push(createMessage({
         role: 'assistant',
-        content: '抱歉，处理您的请求时出现问题，请稍后重试。'
+        content: reason
       }))
     } else {
-      messages.value[aiMessageIndex].content += '\n\n（响应中断，请稍后重试。）'
+      messages.value[aiMessageIndex].content += '\n\n（' + reason + '）'
     }
     scrollToBottom()
   } finally {
@@ -522,10 +545,12 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  cancelHistorySelection()
   cancelCurrentRequest()
 })
 
 watch(() => aiSession.ownerId, () => {
+  cancelHistorySelection()
   cancelCurrentRequest()
   messages.value = []
   historyList.value = []
@@ -540,8 +565,7 @@ watch(() => aiSession.ownerId, () => {
 // 设计窗口打开时关闭全局助手
 watch(activeAiWindow, (kind) => {
   if (kind === 'design' && isVisible.value) {
-    isVisible.value = false
-    cancelCurrentRequest()
+    handleVisibleChange(false)
   }
 })
 </script>

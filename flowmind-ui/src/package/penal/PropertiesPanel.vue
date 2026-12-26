@@ -13,6 +13,12 @@
         </template>
         <signal-and-massage />
       </el-collapse-item>
+      <el-collapse-item name="gatewayBranches" v-if="gatewayBranchesVisible" key="gatewayBranches">
+        <template #title>
+          <div class="panel-tab__title"><el-icon><share /></el-icon>分流分支</div>
+        </template>
+        <gateway-branches :business-object="elementBusinessObject" :type="elementType" />
+      </el-collapse-item>
       <el-collapse-item name="condition" v-if="conditionFormVisible" key="condition">
         <template #title>
           <div class="panel-tab__title"><el-icon><promotion /></el-icon>流转条件</div>
@@ -76,6 +82,7 @@ import ElementListeners from "./listeners/ElementListeners";
 import ElementProperties from "./properties/ElementProperties";
 import ElementForm from "./form/ElementForm";
 import UserTaskListeners from "./listeners/UserTaskListeners";
+import GatewayBranches from "./gateway/GatewayBranches";
 import Log from "../Log";
 /**
  * 侧边栏
@@ -87,6 +94,7 @@ export default {
   name: "MyPropertiesPanel",
   components: {
     UserTaskListeners,
+    GatewayBranches,
     ElementForm,
     ElementProperties,
     ElementListeners,
@@ -121,20 +129,14 @@ export default {
   },
   data() {
     return {
-      activeTab: "base",
+      activeTab: ["base"],
       elementId: "",
       elementType: "",
       elementBusinessObject: {}, // 元素 businessObject 镜像，提供给需要做判断的组件使用
       conditionFormVisible: false, // 流转条件设置
-      formVisible: false // 表单配置
+      formVisible: false, // 表单配置
+      gatewayBranchesVisible: false // 网关分流分支配置
     };
-  },
-  watch: {
-    elementId: {
-      handler() {
-        this.activeTab = "base";
-      }
-    }
   },
   created() {
     this.initModels();
@@ -200,6 +202,17 @@ export default {
         activatedElement.source.type.indexOf("StartEvent") === -1
       );
       this.formVisible = this.elementType === "UserTask" || this.elementType === "StartEvent";
+      this.gatewayBranchesVisible = this.elementType.endsWith("Gateway");
+      // 选中节点时直接展开最关键配置：网关看分支条件，审批人看任务办理人
+      if (this.gatewayBranchesVisible) {
+        this.activeTab = ["base", "gatewayBranches"];
+      } else if (this.elementType === "UserTask") {
+        this.activeTab = ["base", "task"];
+      } else if (this.conditionFormVisible) {
+        this.activeTab = ["base", "condition"];
+      } else {
+        this.activeTab = ["base"];
+      }
     },
     beforeUnmount() {
       window.bpmnInstances = null;

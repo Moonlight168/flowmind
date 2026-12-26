@@ -36,6 +36,10 @@ public class WfDetailVo {
     private String bpmnXml;
 
     private WfViewerVo flowViewer;
+    private NextApproval nextApproval;
+
+    public record NextApproval(String mode, List<String> nodes) {
+    }
 
     /**
      * 是否存在任务表单信息

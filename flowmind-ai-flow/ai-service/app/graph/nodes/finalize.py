@@ -1,12 +1,13 @@
 """Convert validated design state into the public response contract."""
 
+import re
 from copy import deepcopy
 
 from app.core.exceptions import ErrorCode
-from app.design.bpmn_generator import generate_bpmn_xml
-from app.design.change_report import build_change_report
-from app.design.validators import build_category
-from app.design.vform3_transformer import transform_to_vform3
+from app.design.change_report import WIDGET_ATTRS, build_change_report
+from app.design.error_messages import build_validation_error_message
+from app.design.form.vform3_transformer import transform_to_vform3
+from app.design.validators.flow.bpmn_xml import build_category, materialize_bpmn
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
@@ -28,7 +29,7 @@ def finalize_node(state: AppState) -> AppState:
             final_output = _error(
                 design_output,
                 error_type=ErrorCode.VALIDATION_FAILED.value,
-                message="生成结果未通过校验，请调整需求后重试",
+                message=build_validation_error_message(review.get("errors") or []),
             )
         else:
             form_data = _format_validated_artifact(state, design_output)
@@ -59,11 +60,26 @@ def finalize_node(state: AppState) -> AppState:
                     report_form_data,
                     report_forms,
                 )
+            if summary in ("未修改字段", "未修改节点"):
+                entity = "表单" if design_type == "form_design" else "流程"
+                final_output = {
+                    "status": "needs_input",
+                    "intent": "success",
+                    "message": f"当前{entity}配置没有变化，请说明要改成什么。",
+                    "operations": [],
+                    "operation_count": 0,
+                    "validation": review,
+                }
+                state["design_output"] = final_output
+                return state
             final_output = {
                 "status": "ready",
                 "intent": "success",
                 "form_data": form_data,
-                "message": _success_message(design_type, mode, form_data, summary),
+                "message": _success_message(
+                    design_type, mode, form_data, summary, details
+                )
+                + _manual_hint_text(review),
                 "operations": operations,
                 "operation_count": design_output.get("operation_count", 0),
                 "validation": review,
@@ -126,7 +142,10 @@ def _with_pending_form_bindings(
             matched = False
             for operation in report_operations:
                 op = operation.get("op")
-                if op == "add_node" and str((operation.get("node") or {}).get("id")) == node_id:
+                if (
+                    op == "add_node"
+                    and str((operation.get("node") or {}).get("id")) == node_id
+                ):
                     operation.setdefault("node", {})["form_key"] = preview_key
                     matched = True
                     break
@@ -172,7 +191,8 @@ def _error(
         "intent": "error",
         "form_data": None,
         "message": message or design_output.get("message") or "系统错误，请重试",
-        "error_type": error_type or design_output.get("error_type", ErrorCode.UNKNOWN.value),
+        "error_type": error_type
+        or design_output.get("error_type", ErrorCode.UNKNOWN.value),
         "retryable": design_output.get("retryable", True),
         "validation": design_output.get("review", {}),
         "operation_count": design_output.get("operation_count", 0),
@@ -207,13 +227,11 @@ def _format_validated_artifact(state: AppState, result: dict) -> dict:
         }
 
     nodes, edges = result.get("nodes", []), result.get("edges", [])
+    current.pop("new_forms", None)
     category = build_category(result, current)
     bpmn_xml = result.get("bpmn_xml")
     if not bpmn_xml:
-        process_key = current.get("modelKey") or current.get("flow_key") or ""
-        bpmn_xml = generate_bpmn_xml(
-            {"nodes": nodes, "edges": edges}, category, process_key
-        )
+        bpmn_xml = materialize_bpmn(result, current, category)
     return {**current, "nodes": nodes, "edges": edges, "bpmn_xml": bpmn_xml}
 
 
@@ -231,9 +249,108 @@ _SUMMARY_ENTITIES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
 }
 
 
-def _success_message(design_type: str, mode: str, form_data: dict, summary: str) -> str:
+def _manual_hint_text(review: dict) -> str:
+    """把 AI 不支持生成的属性转成可操作的手动设置提示。"""
+    hints = review.get("manual_hints") or []
+    if not hints:
+        return ""
+    lines = [
+        f"- {hint.get('field') or '组件'} 的 {hint.get('prop')}：请在「{hint.get('where')}」手动设置"
+        for hint in hints
+    ]
+    return "\n\n以下属性不支持 AI 生成，请在设计器中手动设置：\n" + "\n".join(lines)
+
+
+_WIDGET_CHANGE_ATTR_RE = re.compile(
+    r"、(?=(?:"
+    + "|".join(
+        re.escape(label)
+        for label in sorted(set(WIDGET_ATTRS.values()), key=len, reverse=True)
+    )
+    + r")\s)"
+)
+
+
+def _truncate_summary_text(text: str, limit: int = 100) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _summarize_option_part(part: str) -> str:
+    inner = part.removeprefix("选项").strip()
+    summaries: list[str] = []
+    for segment in re.split(r"[，,]", inner):
+        match = re.match(r"(新增|删除|修改)\s*(.+)", segment.strip())
+        if not match:
+            continue
+        action, raw_labels = match.groups()
+        labels = [label.strip() for label in raw_labels.split("、") if label.strip()]
+        if not labels:
+            continue
+        if len(labels) == 1:
+            summaries.append(f"{action}选项「{labels[0]}」")
+        else:
+            summaries.append(f"{action} {len(labels)} 个选项")
+    if summaries:
+        return "，".join(summaries)
+    return _truncate_summary_text(part, 36)
+
+
+def _summarize_change_text(changes: str) -> str:
+    """把字段改动压成一句人能扫读的摘要，完整标签列表留给详情展开。"""
+    parts: list[str] = []
+    for part in _WIDGET_CHANGE_ATTR_RE.split(changes):
+        part = part.strip()
+        if not part:
+            continue
+        if part.startswith("选项 "):
+            parts.append(_summarize_option_part(part))
+        else:
+            parts.append(_truncate_summary_text(part, 36))
+    return "、".join(parts) if parts else _truncate_summary_text(changes, 60)
+
+
+def _detail_summary_lines(details: list[dict[str, str]]) -> list[str]:
+    lines: list[str] = []
+    for item in details:
+        action = str(item.get("action") or "")
+        label = str(item.get("label") or "").strip()
+        detail = str(item.get("detail") or "").strip()
+        if action == "update":
+            rows = [
+                segment.strip() for segment in detail.split("；") if segment.strip()
+            ]
+            for row in rows:
+                if " · " in row:
+                    title, changes = row.split(" · ", 1)
+                    lines.append(
+                        f"{title.strip()}：{_summarize_change_text(changes.strip())}"
+                    )
+                elif label and len(rows) == 1:
+                    lines.append(f"{label}：{row}")
+                else:
+                    lines.append(row)
+        elif detail:
+            lines.append(f"{label}：{detail}" if label else detail)
+        elif label:
+            lines.append(label)
+    lines = [_truncate_summary_text(line) for line in lines]
+    if len(lines) > 5:
+        extra = len(lines) - 5
+        lines = [*lines[:5], f"另有 {extra} 项改动"]
+    return lines
+
+
+def _success_message(
+    design_type: str,
+    mode: str,
+    form_data: dict,
+    summary: str,
+    details: list[dict[str, str]] | None = None,
+) -> str:
     if design_type == "category_design":
-        return f"已生成分类【{_display_name(form_data.get('category_name'))}】的变更预览"
+        return (
+            f"已生成分类【{_display_name(form_data.get('category_name'))}】的变更预览"
+        )
     if design_type == "flow_design" and mode == "basic":
         return "已生成流程变更预览"
     entity, name_keys = _SUMMARY_ENTITIES.get(
@@ -244,4 +361,11 @@ def _success_message(design_type: str, mode: str, form_data: dict, summary: str)
         "",
     )
     prefix = f"{entity}「{name}」" if name else entity
-    return f"{prefix}：{summary}" if summary else f"{prefix}已更新"
+    if not summary:
+        return f"{prefix}已更新"
+    if summary == "未修改字段":
+        return f"{prefix}没有检测到需要应用的改动。"
+    lines = _detail_summary_lines(details or [])
+    if lines:
+        return f"{prefix}已更新：\n" + "\n".join(f"- {line}" for line in lines)
+    return f"{prefix}已更新：{summary}。"

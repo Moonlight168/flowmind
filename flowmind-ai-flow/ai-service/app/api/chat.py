@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api._sse import stream_error_event, to_async_stream
 from app.api.deps import require_auth
+from app.api.generation_quota import generation_slot, limited_events
 from app.core.auth import TokenUser
 from app.core.exceptions import EXPECTED_RUNTIME_ERRORS
 from app.domain.dto import ChatRequestDTO, ResponseVO
@@ -57,11 +58,12 @@ def chat(
     public_thread_id = payload.thread_id or current_user.user_key or "default"
     thread_id = _chat_thread_id(current_user, public_thread_id)
 
-    result = invoke_chat_workflow(
-        user_input=payload.user_input,
-        thread_id=thread_id,
-        trace_id=trace_id,
-    )
+    with generation_slot(current_user.user_id):
+        result = invoke_chat_workflow(
+            user_input=payload.user_input,
+            thread_id=thread_id,
+            trace_id=trace_id,
+        )
 
     # 提取 chat_response
     chat_response = result.get("chat_response", "") if isinstance(result, dict) else ""
@@ -105,7 +107,8 @@ def chat_stream(
 
     return StreamingResponse(
         to_async_stream(
-            event_stream(), on_error=lambda exc: stream_error_event(exc, trace_id)
+            limited_events(current_user.user_id, event_stream()),
+            on_error=lambda exc: stream_error_event(exc, trace_id),
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

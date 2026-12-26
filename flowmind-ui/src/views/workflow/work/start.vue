@@ -7,7 +7,7 @@
       <div class="form-conf" v-if="dialog.visible">
         <v-form-render class="fm-form-render" :form-json="formModel" :form-data="formData" ref="vfRenderRef"></v-form-render>
         <div class="cu-submit">
-          <el-button type="primary" @click="submit">提交</el-button>
+          <el-button type="primary" :loading="submitting" @click="submit">提交</el-button>
           <el-button @click="reset">重置</el-button>
         </div>
       </div>
@@ -16,6 +16,7 @@
 </template>
 
 <script setup name="WorkStart" lang="js">
+import { createRequestId } from '@/utils/requestId';
 import { getProcessForm, startProcess } from '@/api/workflow/work/process';
 
 
@@ -28,6 +29,8 @@ const deployId = ref();
 const definitionId = ref();
 const formModel = ref({});
 const formData = ref({});
+const submitting = ref(false);
+let submissionId;
 
 const dialog = reactive({
   visible: false,
@@ -46,14 +49,19 @@ const initData = async () => {
 }
 
 const submit = async () => {
-  const data = await vfRenderRef.value.getFormData();
-  if (definitionId.value) {
-    const res = await startProcess(definitionId.value, JSON.stringify(data));
+  if (submitting.value || !definitionId.value) return;
+  submitting.value = true;
+  try {
+    const data = await vfRenderRef.value.getFormData();
+    submissionId ??= createRequestId();
+    const res = await startProcess(definitionId.value, data, submissionId);
     proxy.$modal.msgSuccess(res.msg);
     // const obj = { path: "/work/own" };
     // proxy?.$tab.closeOpenPage(obj);
     proxy.$tab.closePage();
     proxy.$router.back();
+  } finally {
+    submitting.value = false;
   }
 }
 

@@ -66,6 +66,13 @@ class AddFlowNodeOperation(StrictModel):
     op: Literal["add_node"]
     node: FlowNode
     after_id: str | None = None
+    before_id: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_single_anchor(self) -> "AddFlowNodeOperation":
+        if self.after_id and self.before_id:
+            raise ValueError("add_node 的 after_id 与 before_id 不能同时填写")
+        return self
 
 
 class UpdateFlowNodeOperation(StrictModel):
@@ -152,13 +159,19 @@ class FlowFormDraft(StrictModel):
             raise ValueError("generated form must contain at least one business field")
         for field in business_fields:
             options = field.get("options") or {}
-            if not str(options.get("name") or "").strip() or not str(
-                options.get("label") or ""
-            ).strip():
-                raise ValueError("generated form fields require options.name and options.label")
-            if field.get("type") in {"radio", "checkbox", "select", "cascader"} and not (
-                options.get("optionItems") or []
+            if (
+                not str(options.get("name") or "").strip()
+                or not str(options.get("label") or "").strip()
             ):
+                raise ValueError(
+                    "generated form fields require options.name and options.label"
+                )
+            if field.get("type") in {
+                "radio",
+                "checkbox",
+                "select",
+                "cascader",
+            } and not (options.get("optionItems") or []):
                 raise ValueError("choice fields require non-empty options.optionItems")
         return self
 
@@ -173,6 +186,13 @@ class ReplaceFormOperation(StrictModel):
     form_name: str
     widgetList: list[FormWidget]  # noqa: N815
     formConfig: dict[str, Any] | None = None  # noqa: N815
+
+
+class UpdateFormConfigOperation(StrictModel):
+    """修改表单设置（基本属性 / 全局函数）。"""
+
+    op: Literal["update_form_config"]
+    changes: dict[str, Any]
 
 
 class AddFormWidgetOperation(StrictModel):
@@ -196,10 +216,18 @@ class MoveFormWidgetOperation(StrictModel):
     op: Literal["move_widget"]
     widget_name: str
     after_name: str | None = None
+    before_name: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_single_anchor(self) -> "MoveFormWidgetOperation":
+        if self.after_name and self.before_name:
+            raise ValueError("move_widget 的 after_name 与 before_name 不能同时填写")
+        return self
 
 
 FormOperation = Annotated[
     ReplaceFormOperation
+    | UpdateFormConfigOperation
     | AddFormWidgetOperation
     | UpdateFormWidgetOperation
     | RemoveFormWidgetOperation
@@ -209,8 +237,8 @@ FormOperation = Annotated[
 
 
 class FormDesign(StrictModel):
-    operations: list[FormOperation] = Field(min_length=1)
-    #: 新建/未命名表单时建议的表单名；已有名字的表单不必重复给出
+    operations: list[FormOperation] = Field(default_factory=list)
+    #: 用户要求修改或创建表单时给出的表单名称（纯改名时允许 operations 为空）
     form_name: str | None = None
 
 

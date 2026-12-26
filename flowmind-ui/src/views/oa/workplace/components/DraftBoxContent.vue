@@ -75,6 +75,7 @@ const handleEditDraft = (draft) => {
     path: '/oa/workplace/start/'+draft.deployId,
     query: { 
       definitionId: draft.definitionId,
+      draftId: draft.draftId,
     }
   })
 }

@@ -12,7 +12,7 @@
     </el-row>
     <el-row>
       <el-col :span="24" v-if="dataType === USER_TASK_GROUP[0].value">
-        <el-tag v-for="userText in selectedUser.text" :key="userText" effect="plain" closable @close="handleClose(userText)">
+        <el-tag v-for="(userText, index) in selectedUser.text" :key="userText" effect="plain" closable @close="handleCloseUser(index)">
           {{userText}}
         </el-tag>
         <div class="element-drawer__button">
@@ -154,8 +154,8 @@
   </div>
 </template>
 <script>
-import { listUser, deptTreeSelect } from "@/api/system/user";
-import { listRole } from "@/api/system/role";
+import { listUser, deptTreeSelect, optionselectUser } from "@/api/system/user";
+import { optionselectRole } from "@/api/system/role";
 import { Plus, Search, Refresh } from '@element-plus/icons-vue'
 import { uniqBy } from 'lodash'
 
@@ -223,6 +223,7 @@ export default {
       userTableList: [],
       userTotal: 0,
       selectedUserDate: [],
+      userOptions: [],
       roleOptions: [],
       roleIds: [],
       deptTreeData: [],
@@ -267,17 +268,23 @@ export default {
         return;
       }
       this.clearOptionsData()
-      this.dataType = bpmnElementObj.dataType;
+      this.dataType = this.resolveDataType(bpmnElementObj);
       if (this.dataType === USER_TASK_GROUP[0].value) {
-        let userIdData = bpmnElementObj['candidateUsers'] || bpmnElementObj['assignee'];
-        let userText = bpmnElementObj.text || [];
-        if (userIdData && userIdData.toString().length > 0 && userText && userText.length > 0) {
-          this.selectedUser.ids = userIdData.toString().split(',');
-          this.selectedUser.text = userText.split(',');
+        const userIdData = bpmnElementObj['candidateUsers'] || bpmnElementObj['assignee'] || '';
+        const ids = String(userIdData).split(',').map(item => item.trim()).filter(Boolean);
+        const rawText = typeof bpmnElementObj.text === 'string' ? bpmnElementObj.text : '';
+        const textNames = rawText.split(',').map(item => item.trim()).filter(Boolean);
+        this.selectedUser.ids = ids;
+        if (ids.length) {
+          const userOptions = await this.getUserOptions();
+          const nameById = new Map(userOptions.map(item => [String(item.userId), item.nickName || item.userName || String(item.userId)]));
+          this.selectedUser.text = ids.map((id, index) => textNames[index] || nameById.get(id) || `用户${id}`);
         }
-        if (this.selectedUser.ids.length > 1) {
-          this.showMultiFlog = true;
-        }
+        this.selectedUserDate = this.selectedUser.ids.map((id, index) => ({
+          userId: id,
+          nickName: this.selectedUser.text[index]
+        }));
+        this.showMultiFlog = ids.length > 1;
       } else if (this.dataType === USER_TASK_GROUP[1].value) {
         // 获取角色列表
         this.getRoleOptions();
@@ -299,10 +306,40 @@ export default {
       }
       this.getElementLoop(bpmnElementObj);
     },
+    resolveDataType(bpmnElementObj) {
+      const configured = String(bpmnElementObj.dataType || '').toUpperCase();
+      if (USER_TASK_GROUP.some(item => item.value === configured)) {
+        return configured;
+      }
+      if (bpmnElementObj.assignee || bpmnElementObj.candidateUsers) {
+        return USER_TASK_GROUP[0].value;
+      }
+      const groups = String(bpmnElementObj.candidateGroups || '');
+      if (groups.split(',').some(item => item.trim().startsWith('DEPT'))) {
+        return USER_TASK_GROUP[2].value;
+      }
+      if (groups) {
+        return USER_TASK_GROUP[1].value;
+      }
+      return USER_TASK_GROUP[0].value;
+    },
+    getUserOptions() {
+      if (this.userOptions?.length) return Promise.resolve(this.userOptions);
+      return optionselectUser()
+        .then(response => {
+          this.userOptions = response.data || [];
+          return this.userOptions;
+        })
+        .catch(() => {
+          this.userOptions = [];
+          return [];
+        });
+    },
     // 清空选项数据
     clearOptionsData() {
       this.selectedUser.ids = [];
       this.selectedUser.text = [];
+      this.selectedUserDate = [];
       this.roleIds = [];
       this.deptIds = [];
     },
@@ -357,7 +394,7 @@ export default {
     // 查询部门下拉树结构
     getRoleOptions() {
       if (!this.roleOptions || this.roleOptions.length <= 0) {
-        listRole().then(response => this.roleOptions = response.rows);
+        optionselectRole().then(response => this.roleOptions = response.data || []);
       }
     },
     // 查询用户列表
@@ -407,9 +444,18 @@ export default {
       this.handleQuery();
     },
     // 关闭标签
-    handleClose(tag) {
-      this.selectedUserDate.splice(this.selectedUserDate.indexOf(tag), 1);
-      this.handleTaskUserChange()
+    handleUserTagClose(index) {
+      const ids = [...this.selectedUser.ids];
+      const texts = [...this.selectedUser.text];
+      ids.splice(index, 1);
+      texts.splice(index, 1);
+      this.selectedUser.ids = ids;
+      this.selectedUser.text = texts;
+      this.selectedUserDate = ids.map((id, i) => ({
+        userId: id,
+        nickName: texts[i]
+      }));
+      this.handleTaskUserChange();
     },
     /**
      * 选择行
@@ -449,8 +495,17 @@ export default {
     },
     // 指定用户改变确定
     handleTaskUserChange() {
+      USER_TASK_FORM.dataType = USER_TASK_GROUP[0].value;
+      USER_TASK_FORM.candidateGroups = null;
       this.selectedUser.text = this.selectedUserDate.map(item => item.nickName) || [];
-      if (this.selectedUserDate.length === 1) {
+      this.selectedUser.ids = this.selectedUserDate.map(item => String(item.userId)) || [];
+      if (this.selectedUserDate.length === 0) {
+        USER_TASK_FORM.assignee = null;
+        USER_TASK_FORM.candidateUsers = null;
+        USER_TASK_FORM.text = null;
+        this.showMultiFlog = false;
+        this.multiLoopType = MULTI_INSTANCE_TYPE[0].value;
+      } else if (this.selectedUserDate.length === 1) {
         let data = this.selectedUserDate[0];
         USER_TASK_FORM.assignee = data.userId;
         USER_TASK_FORM.text = data.nickName;

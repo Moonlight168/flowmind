@@ -10,6 +10,14 @@ export function listUser(query) {
   })
 }
 
+// 查询用户下拉选项（全量，供 AI 变更预览解析用户姓名）
+export function optionselectUser() {
+  return request({
+    url: '/system/user/optionselect',
+    method: 'get'
+  })
+}
+
 // 查询用户详细
 export function getUser(userId) {
   return request({

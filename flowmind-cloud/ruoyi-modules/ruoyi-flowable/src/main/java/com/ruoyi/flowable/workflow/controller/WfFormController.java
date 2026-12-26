@@ -1,5 +1,7 @@
 package com.ruoyi.flowable.workflow.controller;
 
+import com.ruoyi.common.security.annotation.RequiresPermissions;
+
 import com.ruoyi.common.core.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.web.controller.BaseController;
 import com.ruoyi.common.core.web.domain.AjaxResult;
@@ -40,6 +42,7 @@ public class WfFormController extends BaseController {
     /**
      * 查询流程表单列表
      */
+    @RequiresPermissions("workflow:form:list")
     @GetMapping("/list")
     public TableDataInfo<WfFormVo> list(@Validated(QueryGroup.class) WfFormBo bo, PageQuery pageQuery) {
         return formService.queryPageList(bo, pageQuery);
@@ -48,6 +51,7 @@ public class WfFormController extends BaseController {
     /**
      * 导出流程表单列表
      */
+    @RequiresPermissions("workflow:form:export")
     @PostMapping("/export")
     public void export(@Validated WfFormBo bo, HttpServletResponse response) {
         List<WfFormVo> list = formService.queryList(bo);
@@ -59,6 +63,7 @@ public class WfFormController extends BaseController {
      * 获取流程表单详细信息
      * @param formId 主键
      */
+    @RequiresPermissions("workflow:form:query")
     @GetMapping(value = "/{formId}")
     public AjaxResult getInfo(@NotNull(message = "主键不能为空") @PathVariable("formId") Long formId) {
         return AjaxResult.success(formService.queryById(formId));
@@ -67,6 +72,7 @@ public class WfFormController extends BaseController {
     /**
      * 新增流程表单
      */
+    @RequiresPermissions("workflow:form:add")
     @PostMapping
     public AjaxResult add(@RequestBody WfFormBo bo) {
         if (formService.insertForm(bo) <= 0) {
@@ -78,6 +84,7 @@ public class WfFormController extends BaseController {
     /**
      * 修改流程表单
      */
+    @RequiresPermissions("workflow:form:edit")
     @PutMapping
     public AjaxResult edit(@RequestBody WfFormBo bo) {
         return toAjax(formService.updateForm(bo));
@@ -87,6 +94,7 @@ public class WfFormController extends BaseController {
      * 删除流程表单
      * @param formIds 主键串
      */
+    @RequiresPermissions("workflow:form:remove")
     @DeleteMapping("/{formIds}")
     public AjaxResult remove(@NotEmpty(message = "主键不能为空") @PathVariable Long[] formIds) {
         return toAjax(formService.deleteWithValidByIds(Arrays.asList(formIds)) ? 1 : 0);
@@ -96,6 +104,7 @@ public class WfFormController extends BaseController {
     /**
      * 挂载流程表单
      */
+    @RequiresPermissions("workflow:form:edit")
     @PostMapping("/addDeployForm")
     public AjaxResult addDeployForm(@RequestBody WfDeployForm deployForm) {
         return toAjax(deployFormService.insertWfDeployForm(deployForm));

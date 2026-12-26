@@ -16,6 +16,7 @@ import com.ruoyi.flowable.workflow.domain.vo.*;
 import com.ruoyi.flowable.workflow.service.IWfCopyService;
 import com.ruoyi.flowable.workflow.service.IWfProcessService;
 import com.ruoyi.system.api.model.LoginUser;
+import com.ruoyi.flowable.workflow.service.WorkflowCommandService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -38,6 +39,7 @@ import java.util.Map;
 public class WfProcessController extends BaseController {
 
     private final IWfProcessService processService;
+    private final WorkflowCommandService workflowCommands;
     private final IWfCopyService copyService;
 
     /**
@@ -201,10 +203,12 @@ public class WfProcessController extends BaseController {
      * @param variables 变量集合,json对象
      */
     @PostMapping("/start/{processDefId}")
-    public AjaxResult start(@PathVariable(value = "processDefId") String processDefId, @RequestBody Map<String, Object> variables) {
-        processService.startProcessByDefId(processDefId, variables);
-        return AjaxResult.success("流程启动成功");
-
+    public AjaxResult start(@PathVariable String processDefId,
+                            @RequestHeader(value = "Idempotency-Key", required = false) String requestId,
+                            @RequestBody Map<String, Object> variables) {
+        String instanceId = workflowCommands.execute("start:" + processDefId, requestId,
+            () -> processService.startProcessByDefId(processDefId, variables));
+        return AjaxResult.success("流程已提交", Map.of("processInstanceId", instanceId));
     }
 
     /**

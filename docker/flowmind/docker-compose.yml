@@ -12,16 +12,23 @@ services:
     extends:
       file: docker-compose.prod.yml
       service: flowmind-mysql
+    ports:
+      - "127.0.0.1:13306:3306"
 
   flowmind-redis:
     extends:
       file: docker-compose.prod.yml
       service: flowmind-redis
+    ports:
+      - "127.0.0.1:16379:6379"
 
   flowmind-nacos:
     extends:
       file: docker-compose.prod.yml
       service: flowmind-nacos
+    ports:
+      - "127.0.0.1:18848:8848"
+      - "127.0.0.1:19848:9848"
 
   flowmind-gateway:
     extends:

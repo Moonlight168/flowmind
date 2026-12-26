@@ -131,7 +131,7 @@ export default {
       Histogram, Cpu, Edit, Refresh, RefreshLeft, RefreshRight, ZoomOut, ZoomIn, View, Download, FolderOpened, ScaleToOriginal
     }
   },
-  emits: ['destroy', 'init-finished', 'commandStack-changed', 'update:modelValue', 'change', 'canvas-viewbox-changed', 'element-click',"save","connection-added"],
+  emits: ['destroy', 'init-finished', 'commandStack-changed', 'update:modelValue', 'change', 'canvas-viewbox-changed', 'element-click', 'save', 'connection-added', 'diagram-loaded', 'import-error'],
   props: {
     showSave: {
       type: Boolean,
@@ -302,7 +302,7 @@ export default {
         this.internalModelValueUpdate = false;
         return;
       }
-      if (newVal && this.bpmnModeler) {
+      if (this.bpmnModeler) {
         this.createNewDiagram(newVal);
       }
     }
@@ -388,6 +388,7 @@ export default {
         }
         this.diagramReady = true;
         this.processReZoom();
+        this.$emit('diagram-loaded');
       } catch (e) {
         console.error(`[Process Designer Warn]: ${e?.message || e}`);
         // 导入失败时 bpmn-js 已清空画布：必须通知宿主层，

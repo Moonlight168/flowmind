@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from contextvars import copy_context
-from queue import Full, Queue
+from queue import Empty, Full, Queue
 from threading import Event
 from typing import Any
 
@@ -76,6 +76,8 @@ def to_async_stream(
     source: Iterator[Any],
     maxsize: int = 64,
     on_error: Callable[[Exception], str] | None = None,
+    *,
+    heartbeat_interval: float | None = None,
 ) -> AsyncIterator[Any]:
     """把同步生成器事件桥接为异步生成器（单工作线程执行 source）。"""
     request_context = copy_context()
@@ -89,7 +91,11 @@ def to_async_stream(
         )
         try:
             while True:
-                item = await asyncio.to_thread(queue.get)
+                try:
+                    item = await asyncio.to_thread(queue.get, timeout=heartbeat_interval)
+                except Empty:
+                    yield ": keep-alive\n\n"
+                    continue
                 if item is _SENTINEL:
                     # Future 保留白名单外的异常，不能把线程失败当成正常 EOF。
                     item = await asyncio.to_thread(worker.exception)

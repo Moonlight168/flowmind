@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 DATASET_ROOT = pathlib.Path(__file__).parents[2] / "evals" / "datasets"
 DatasetKey = Literal["category", "basic", "form", "flow"]
+CaseType = Literal["single", "multi", "exception", "robustness"]
+ExpectedStatus = Literal["ready", "needs_input"]
 
 
 @dataclass(frozen=True)
@@ -57,12 +59,25 @@ DATASETS: dict[DatasetKey, DatasetSpec] = {
 }
 
 
+class EvaluationExpect(BaseModel):
+    """一轮对话的可机器判定期望；未填写的断言不检查。"""
+
+    model_config = ConfigDict(extra="forbid")
+    status: ExpectedStatus
+    must_have: list[str] = Field(default_factory=list)
+    must_not_have: list[str] = Field(default_factory=list)
+    reply_forbidden: list[str] = Field(default_factory=list)
+    reply_contains: list[str] = Field(default_factory=list)
+    unchanged: bool = False
+
+
 class EvaluationTurn(BaseModel):
     """一轮匿名化设计对话；窗口类型由所属数据集决定。"""
 
     model_config = ConfigDict(extra="forbid")
     user_input: str = Field(min_length=1)
     current_artifact: dict[str, Any] = Field(default_factory=dict)
+    expect: EvaluationExpect
 
 
 class EvaluationCase(BaseModel):
@@ -70,6 +85,7 @@ class EvaluationCase(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    case_type: CaseType
     source: Literal["real_anonymized", "curated"]
     turns: list[EvaluationTurn] = Field(min_length=1)
     tags: list[str] = Field(default_factory=list)
@@ -96,7 +112,9 @@ def resolve_dataset_spec(value: str) -> DatasetSpec:
     raise ValueError(f"未知数据集 '{value}'，可选值：{choices}")
 
 
-def load_cases(path: str | pathlib.Path) -> list[EvaluationCase]:
+def load_cases(
+    path: str | pathlib.Path, case_type: CaseType | None = None
+) -> list[EvaluationCase]:
     """按行加载 JSONL，并保证用例 ID 在一个数据集中唯一。"""
     dataset_path = pathlib.Path(path)
     cases: list[EvaluationCase] = []
@@ -117,7 +135,8 @@ def load_cases(path: str | pathlib.Path) -> list[EvaluationCase]:
                 f"{dataset_path} 第 {line_number} 行存在重复用例 ID: {case.id}"
             )
         seen_ids.add(case.id)
-        cases.append(case)
+        if case_type is None or case.case_type == case_type:
+            cases.append(case)
     if not cases:
         raise ValueError(f"评测数据集为空: {dataset_path}")
     return cases
@@ -130,6 +149,7 @@ def inject_window_context(case: EvaluationCase, spec: DatasetSpec) -> dict[str, 
             {
                 "user_input": turn.user_input,
                 "current_artifact": turn.current_artifact,
+                "expect": turn.expect.model_dump(),
                 "design_type": spec.design_type,
                 "mode": spec.mode,
             }
@@ -145,7 +165,7 @@ def sync_dataset(
     client.create_dataset(
         name=spec.langfuse_name,
         description=f"FlowMind {spec.key} 设计评测数据集",
-        metadata={"schema_version": 3, "dataset_key": spec.key},
+        metadata={"schema_version": 4, "dataset_key": spec.key},
     )
     _delete_stale_managed_items(client, spec, cases)
     return [
@@ -155,6 +175,7 @@ def sync_dataset(
             input=inject_window_context(case, spec),
             metadata={
                 "case_id": case.id,
+                "case_type": case.case_type,
                 "dataset_key": spec.key,
                 "source": case.source,
                 "tags": case.tags,

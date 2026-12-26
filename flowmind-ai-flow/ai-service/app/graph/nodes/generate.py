@@ -8,15 +8,35 @@ FlowMind 智能审批服务 - 设计生成节点
 4. 将 AI 回复追加到 messages
 """
 
+import re
 from itertools import pairwise
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from app.core.auth_context import get_current_user
 from app.core.exceptions import ErrorCode
 from app.design.generation import run_react_agent
 from app.design.history import compress_history
-from app.design.intent import discriminate_intent
+from app.design.intent import Intent, discriminate_intent, is_retry_command
 from app.design.operations import apply_design_operations
+from app.design.validators.category import (
+    apply_explicit_category_fields,
+    missing_category_info_message,
+)
+from app.design.validators.flow.graph import (
+    missing_node_request_message,
+    unsupported_flow_automation_message,
+    unsupported_flow_boundary_removal_message,
+    unsupported_flow_metadata_message,
+)
+from app.design.validators.form.field import (
+    ambiguous_add_field_message,
+    explicit_form_rename,
+    is_form_rename_only,
+    missing_field_request_message,
+    unsupported_form_property_message,
+    unsupported_form_script_message,
+)
 from app.graph.nodes.base import node_handler
 from app.graph.state import AppState
 from app.infra.logger import logger
@@ -45,16 +65,78 @@ def generate_node(state: AppState) -> AppState:
         state["design_output"] = {"message": "请明确您的需求"}
         return state
 
-    # 阶段1：意图判别（clarification/rollback 提前分流，不调生成）
-    intent = (
-        discriminate_intent(
-            user_input,
-            design_type=design_type,
-            baseline_summary=_baseline_summary(current_form_data, design_type),
+    if design_type == "category_design":
+        clarification = missing_category_info_message(user_input, current_form_data)
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
+
+    if design_type == "form_design":
+        clarification = (
+            unsupported_form_script_message(user_input)
+            or unsupported_form_property_message(user_input, skip_if_mixed=True)
+            or ambiguous_add_field_message(user_input)
+            or missing_field_request_message(user_input, current_form_data)
         )
-        if not state.get("review_retry_count")
-        else None
-    )
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
+
+    if design_type == "flow_design" and state.get("mode", "design") == "design":
+        clarification = (
+            unsupported_flow_automation_message(user_input)
+            or unsupported_flow_boundary_removal_message(user_input)
+            or unsupported_flow_metadata_message(user_input)
+            or missing_node_request_message(user_input, current_form_data)
+        )
+        if clarification:
+            state["intent"] = "clarification"
+            state["design_output"] = {
+                "intent": "clarification",
+                "message": clarification,
+            }
+            state["messages"].append(AIMessage(content=clarification))
+            return state
+
+    # 构建对话历史（从 messages 提取）
+    history_messages = state.get("messages", [])
+    history_count = state.get("history_count")
+    if history_count is not None and 0 <= history_count < len(history_messages):
+        # 回退场景：只保留回退点之前的历史 + 本次新输入
+        history_messages = [*history_messages[:history_count], history_messages[-1]]
+    conversation_history = []
+    for msg in history_messages:
+        if isinstance(msg, HumanMessage):
+            conversation_history.append({"role": "user", "content": msg.content})
+        elif isinstance(msg, AIMessage):
+            conversation_history.append({"role": "assistant", "content": msg.content})
+    previous_history = conversation_history[:-1] if conversation_history else []
+
+    # 阶段1：意图判别（clarification/rollback 提前分流，不调生成）
+    intent = None
+    if not state.get("review_retry_count") and not state.get("leave_demo_assignee"):
+        if is_retry_command(user_input) and any(
+            item.get("role") == "user" for item in previous_history
+        ):
+            # 明确的“重试”指令直接沿用上一轮需求，不让意图模型反问指什么
+            intent = Intent(kind="design")
+        else:
+            intent = discriminate_intent(
+                user_input,
+                design_type=design_type,
+                baseline_summary=_baseline_summary(current_form_data, design_type),
+                conversation_history=previous_history[-6:],
+            )
     if intent and intent.kind == "clarification":
         msg = intent.message or "请更具体地描述您的需求"
         state["intent"] = "clarification"
@@ -75,18 +157,6 @@ def generate_node(state: AppState) -> AppState:
         }
         state["messages"].append(AIMessage(content="已回到指定版本"))
         return state
-    # 构建对话历史（从 messages 提取）
-    history_messages = state.get("messages", [])
-    history_count = state.get("history_count")
-    if history_count is not None and 0 <= history_count < len(history_messages):
-        # 回退场景：只保留回退点之前的历史 + 本次新输入
-        history_messages = [*history_messages[:history_count], history_messages[-1]]
-    conversation_history = []
-    for msg in history_messages:
-        if isinstance(msg, HumanMessage):
-            conversation_history.append({"role": "user", "content": msg.content})
-        elif isinstance(msg, AIMessage):
-            conversation_history.append({"role": "assistant", "content": msg.content})
 
     mode = state.get("mode", "design")
 
@@ -94,9 +164,17 @@ def generate_node(state: AppState) -> AppState:
     conversation_history = compress_history(conversation_history)
 
     result = _generate_design_result(
-        design_type, current_form_data, conversation_history, mode,
-        bool(state.get("allow_full_replace"))
+        design_type,
+        current_form_data,
+        conversation_history,
+        mode,
+        bool(state.get("allow_full_replace")),
+        user_input=user_input,
     )
+    if (demo_assignee := state.get("leave_demo_assignee")) and "operations" in result:
+        _apply_demo_assignee(result, demo_assignee)
+    if design_type == "category_design" and "operations" in result:
+        apply_explicit_category_fields(result, user_input)
 
     logger.debug(f"[design] LLM 返回: {str(result)[:200]}")
 
@@ -121,12 +199,33 @@ def generate_node(state: AppState) -> AppState:
     return state
 
 
+def _apply_demo_assignee(result: dict, assignee: str) -> None:
+    """仅对空白演示绑定当前用户，确保预览操作与导出的 BPMN 一致。"""
+    updates = []
+    changes = {
+        "assignee": assignee,
+        "candidate_users": [],
+        "candidate_groups": [],
+        "data_type": "USERS",
+    }
+    for node in result.get("nodes") or []:
+        if node.get("type", "").upper() == "USER_TASK":
+            node.update(changes)
+            updates.append(
+                {"op": "update_node", "node_id": node["id"], "changes": changes}
+            )
+    result["operations"] = [*result["operations"], *updates]
+    result["operation_count"] = len(result["operations"])
+
+
 def _generate_design_result(
     design_type: str,
     current_form_data: dict,
     conversation_history: list[dict],
     mode: str,
     allow_full_replace: bool = False,
+    *,
+    user_input: str = "",
 ) -> dict:
     for attempt in range(2):
         result = run_react_agent(
@@ -145,6 +244,11 @@ def _generate_design_result(
         )
         if "operations" not in result:
             return result
+        result = _normalize_generated_operations(
+            result, design_type, current_form_data, mode, user_input
+        )
+        if result.get("intent") == "clarification":
+            return result
         try:
             return _materialize_result(
                 result,
@@ -161,6 +265,122 @@ def _generate_design_result(
     return _invalid_operation_result(operations)
 
 
+_CURRENT_USER_ALIASES = {
+    "当前登录账号",
+    "当前登录用户",
+    "当前用户",
+    "我自己",
+    "本人",
+}
+_FIRST_POSITION_RE = re.compile(r"最前|第一|开头|首位|最上面")
+
+
+def _normalize_generated_operations(
+    result: dict,
+    design_type: str,
+    current_form_data: dict,
+    mode: str,
+    user_input: str,
+) -> dict:
+    """在应用操作前做确定性归一，避免模型漏填字段或误改无关配置。"""
+    operations = result.get("operations") or []
+    if design_type == "form_design":
+        form_name = explicit_form_rename(user_input)
+        if form_name:
+            result["form_name"] = form_name
+            if is_form_rename_only(user_input):
+                operations = []
+        operations = [
+            operation
+            for operation in operations
+            if not (
+                isinstance(operation, dict)
+                and operation.get("op") == "update_form_config"
+                and not (operation.get("changes") or {})
+            )
+        ]
+        if not is_form_rename_only(user_input):
+            _anchor_first_position_moves(operations, current_form_data, user_input)
+        if not operations and not str(result.get("form_name") or "").strip():
+            unsupported = unsupported_form_property_message(user_input)
+            if unsupported:
+                return {"intent": "clarification", "message": unsupported}
+            return {
+                "intent": "clarification",
+                "message": (
+                    "没有识别到可以应用的修改。请说明要改哪个字段、改成什么，"
+                    "例如「把请假天数设为必填」。"
+                ),
+            }
+    elif design_type == "flow_design" and mode == "design":
+        operations = [
+            operation
+            for operation in operations
+            if not (
+                isinstance(operation, dict)
+                and operation.get("op") == "update_node"
+                and not (operation.get("changes") or {})
+            )
+        ]
+        _apply_current_user_alias(operations)
+        if not operations:
+            return {
+                "intent": "clarification",
+                "message": (
+                    "没有识别到可以应用的流程修改。请说明要调整的节点、连线或办理人，"
+                    "例如「把测试影响评估的审批人改为周明轩」。"
+                ),
+            }
+    result["operations"] = operations
+    return result
+
+
+def _anchor_first_position_moves(
+    operations: list[dict], current_form_data: dict, user_input: str
+) -> None:
+    if not _FIRST_POSITION_RE.search(user_input or ""):
+        return
+    widgets = current_form_data.get("widgetList") or []
+    if not widgets or not isinstance(widgets[0], dict):
+        return
+    first_name = str((widgets[0].get("options") or {}).get("name") or "").strip()
+    if not first_name:
+        return
+    for operation in operations:
+        if (
+            isinstance(operation, dict)
+            and operation.get("op") == "move_widget"
+            and not operation.get("after_name")
+            and not operation.get("before_name")
+        ):
+            operation["before_name"] = first_name
+
+
+def _apply_current_user_alias(operations: list[dict]) -> None:
+    current_user = get_current_user()
+    if current_user is None or not current_user.user_id:
+        return
+    user_id = str(current_user.user_id)
+
+    def replace_assignee(target: dict) -> None:
+        assignee = str(target.get("assignee") or "").strip()
+        if assignee in _CURRENT_USER_ALIASES:
+            target["assignee"] = user_id
+
+    for operation in operations:
+        if not isinstance(operation, dict):
+            continue
+        op = operation.get("op")
+        if op == "update_node" and isinstance(operation.get("changes"), dict):
+            replace_assignee(operation["changes"])
+        elif op == "add_node" and isinstance(operation.get("node"), dict):
+            replace_assignee(operation["node"])
+        elif op == "replace_graph":
+            for node in operation.get("nodes") or []:
+                if isinstance(node, dict):
+                    replace_assignee(node)
+
+
 def _complete_empty_flow_result(
     result: dict,
     design_type: str,
@@ -174,7 +394,9 @@ def _complete_empty_flow_result(
     if current_form_data.get("nodes") or current_form_data.get("edges"):
         return result
     operations = result.get("operations") or []
-    if not operations or any(operation.get("op") != "add_node" for operation in operations):
+    if not operations or any(
+        operation.get("op") != "add_node" for operation in operations
+    ):
         return result
     if not any(operation.get("after_id") for operation in operations):
         return result
@@ -182,7 +404,10 @@ def _complete_empty_flow_result(
     nodes = [dict(operation.get("node") or {}) for operation in operations]
     if any(not node.get("id") for node in nodes):
         return result
-    if any(str(node.get("type") or "").upper() in {"START_EVENT", "END_EVENT"} for node in nodes):
+    if any(
+        str(node.get("type") or "").upper() in {"START_EVENT", "END_EVENT"}
+        for node in nodes
+    ):
         return result
 
     node_ids = {str(node["id"]) for node in nodes}
@@ -268,20 +493,65 @@ def _materialize_result(
                     + ", ".join(sorted(duplicate))
                 )
             bound_nodes.update(targets)
-        payload["new_forms"] = result["new_forms"]
+    if design_type == "flow_design" and mode == "design":
+        pending_forms = _retain_form_drafts(
+            current_form_data.get("new_forms") or [],
+            payload,
+            result.get("new_forms") or [],
+        )
+        if pending_forms:
+            payload["new_forms"] = pending_forms
+        else:
+            payload.pop("new_forms", None)
 
-    # 新建表单时模型建议的表单名；已有名字的表单不覆盖
+    # 模型建议的表单名：新建表单时写入，已有名字的表单在用户明确要求改名时覆盖
     llm_form_name = result.get("form_name")
     if (
         isinstance(llm_form_name, str)
         and llm_form_name.strip()
-        and not str(payload.get("form_name") or "").strip()
+        and (
+            not str(payload.get("form_name") or "").strip()
+            or design_type == "form_design"
+        )
     ):
-        payload["form_name"] = llm_form_name.strip()
+        name = llm_form_name.strip()
+        payload["form_name"] = name
+        if design_type == "form_design":
+            payload["formName"] = name
 
     # 需要新建开始表单时先写占位 key，让 review 生成的 bpmn_xml 带上 formKey；
     # 前端创建表单后按占位替换成真实 key（AI 服务对业务后端只读，不在这里建）
     return payload
+
+
+def _retain_form_drafts(
+    previous: list[dict], payload: dict, new: list[dict]
+) -> list[dict]:
+    """追问保留未改绑的候选表单，删除或重新绑定的节点不再引用旧草案。"""
+    operations = payload["operations"]
+    if any(operation.get("op") == "replace_graph" for operation in operations):
+        return new
+    nodes = {str(node.get("id")) for node in payload.get("nodes") or []}
+    overridden = {
+        str(node_id) for draft in new for node_id in draft.get("node_ids") or []
+    }
+    overridden.update(
+        str(operation.get("node_id"))
+        for operation in operations
+        if operation.get("op") == "update_node"
+        and "form_key" in (operation.get("changes") or {})
+    )
+    remaining = nodes - overridden
+    kept = []
+    for draft in previous:
+        targets = [
+            node_id
+            for node_id in draft.get("node_ids") or []
+            if str(node_id) in remaining
+        ]
+        if targets:
+            kept.append({**draft, "node_ids": targets})
+    return [*kept, *new]
 
 
 def _operation_retry_feedback(exc: ValueError) -> dict[str, str]:

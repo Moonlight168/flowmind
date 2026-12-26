@@ -10,6 +10,7 @@ public class TaskConstants {
      * 流程发起人
      */
     public static final String PROCESS_INITIATOR = "initiator";
+    public static final String LEGACY_PROCESS_INITIATOR = "INITIATOR";
 
     /**
      * 角色候选组前缀

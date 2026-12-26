@@ -63,8 +63,9 @@
         v-for="(msg, index) in visibleMessages"
         :key="index"
         :message="msg"
+        @action="handleMessageAction"
       />
-      <div v-if="loading" class="message assistant flex gap-3 mb-4">
+      <div v-if="loading" class="message assistant flex gap-3 mb-4" role="status" aria-live="polite">
         <div class="message-avatar flex-shrink-0 flex items-center justify-center text-blue-500">
           <el-icon :size="20"><ChatDotRound /></el-icon>
         </div>
@@ -87,6 +88,9 @@
         </el-button>
       </div>
       <template v-if="!previewCollapsed">
+      <p v-if="pendingPreview.continued" class="change-preview__pending">
+        本轮基于上一版候选继续修改，应用时会写入完整候选。
+      </p>
       <div
         v-for="(notice, index) in pendingNotices"
         :key="index"
@@ -123,7 +127,7 @@
         </div>
       </dl>
       <div class="change-preview__actions">
-        <el-button @click="discardPreview">放弃</el-button>
+        <el-button :disabled="loading || applying" @click="handleDiscardPreview">放弃</el-button>
         <el-button type="primary" :loading="applying" :disabled="loading || applying" @click="applyPreview">应用变更</el-button>
       </div>
       </template>
@@ -143,19 +147,20 @@
     <div class="dialog-footer">
       <el-input
         v-model="inputText"
-        placeholder="请描述您的需求"
+        :placeholder="pendingPreview ? '继续修改当前候选' : '请描述您的需求'"
         @keydown.enter="handleSend"
         :disabled="loading"
         size="default"
         maxlength="2000"
       />
+      <el-button v-if="loading" type="info" plain @click="stopDesign">停止生成</el-button>
       <el-button
+        v-else
         class="send-button"
         type="primary"
         :icon="Promotion"
         @click="handleSend"
-        :loading="loading"
-        :disabled="!inputText.trim() || loading || applying"
+        :disabled="!inputText.trim() || applying"
         aria-label="发送消息"
         title="发送"
       />
@@ -167,14 +172,17 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import useUserStore from '@/store/modules/user'
 import { designStream, clearDesignState, rollbackDesignState } from '@/api/workflow/design'
+import { FLOW_DEMO_PROMPT } from '@/utils/designDemo'
 import { ChatDotRound, Delete, Back, Right, Promotion } from '@element-plus/icons-vue'
 import AiFloatingWindow from '@/components/AiFloatingWindow/index.vue'
 import MessageItem from '../assistant/MessageItem.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { activeAiWindow } from '@/utils/aiWindow'
-import { addForm } from '@/api/workflow/form'
-import { createGeneratedForm, createPreviewApplication } from './previewApplication'
-import { addCategory, listCategory } from '@/api/workflow/category'
+import { resolveAssignmentReferences } from '@/utils/assignmentDisplay'
+import { createPreviewApplication } from './previewApplication'
+import { listAllCategory, listCategory } from '@/api/workflow/category'
+import { optionselectRole } from '@/api/system/role'
+import { optionselectUser } from '@/api/system/user'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -198,6 +206,7 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  leaveDemo: Boolean,
   // 宿主提供：返回画布/设计器当前最新数据，用于每轮发送前刷新基线
   getCurrentBaseline: {
     type: Function,
@@ -235,35 +244,32 @@ const designLabel = computed(() => {
 
 // 首次进入（无历史消息）时展示的固定欢迎语
 const WELCOME_BY_TYPE = {
-  category: '您好！我是 **AI 设计助手**，可以帮您创建和维护流程分类。\n\n' +
-    '试着这样描述：\n' +
-    '- 「创建『费用报销』分类，下设差旅、办公、招待三个子类」\n' +
-    '- 「把『采购管理』下的子类合并，再新增『供应商管理』」\n\n' +
-    '描述越具体，生成越准确。',
+  category: '我是 **AI 分类设计助手**，告诉我分类名称或调整要求，如「新增费用报销分类，下设差旅、办公、招待」。',
   // 流程基本信息：只生成名称、分类、描述
-  'flow:basic': '您好！我是 **AI 流程基本信息助手**，可以根据描述生成流程的名称、分类和描述。\n\n' +
-    '试着这样描述：\n' +
-    '- 「员工请假审批流程，归到人事管理分类」\n' +
-    '- 「采购申请流程，用于供应商采购审批」\n\n' +
-    '生成后点「应用变更」填入基本信息表单。',
+  'flow:basic': '我是 **AI 流程基本信息助手**，描述流程名称或用途即可，如「员工请假审批流程，归入人事管理」。',
   // 流程模型：生成 BPMN 节点与连线
-  flow: '您好！我是 **AI 流程模型设计助手**，可以把业务需求转成可运行的 BPMN 流程图。\n\n' +
-    '试着这样描述：\n' +
-    '- 「请假审批：员工提交申请，主管审批通过后归档」\n' +
-    '- 「采购申请需要会签和驳回修改」\n\n' +
-    '也可以让我在现有流程上做局部调整。',
-  form: '您好！我是 **AI 表单设计助手**，可以根据描述生成 v-form-designer 表单。\n\n' +
-    '试着这样描述：\n' +
-    '- 「差旅报销单：申请人、出差事由、金额、附件」\n' +
-    '- 「在表单里加上字段校验和联动」'
+  flow: '我是 **AI 流程模型设计助手**，直接描述流程即可，如「请假审批：员工提交，主管审批后归档」；也可以让我调整现有流程。',
+  // 流程模型（空白画布）：不提示改现有流程，避免与空画布状态矛盾
+  'flow:empty': '我是 **AI 流程模型设计助手**，直接描述要生成的流程即可，如「请假审批：员工提交，主管审批后归档」。',
+  form: '我是 **AI 表单设计助手**，描述表单字段即可，如「差旅报销单：申请人、事由、金额、附件」。'
+}
+
+const hasExistingFlow = computed(() => {
+  const xml = props.formData?.bpmnXml
+  return typeof xml === 'string' && xml.trim().length > 0
+})
+
+function getWelcomeText() {
+  let key = props.designType === 'flow' && props.mode === 'basic'
+    ? 'flow:basic'
+    : props.designType
+  if (key === 'flow' && !hasExistingFlow.value) key = 'flow:empty'
+  return WELCOME_BY_TYPE[key] || WELCOME_BY_TYPE.category
 }
 
 function ensureGreeting() {
   if (messages.value.length) return
-  const key = props.designType === 'flow' && props.mode === 'basic'
-    ? 'flow:basic'
-    : props.designType
-  const text = WELCOME_BY_TYPE[key] || WELCOME_BY_TYPE.category
+  const text = getWelcomeText()
   // 欢迎语是纯前端展示，不在后端 checkpoint 里，标记 local 以便算后端历史条数
   messages.value.push({ role: 'assistant', content: text, local: true })
 }
@@ -282,19 +288,56 @@ const lastBackendCount = ref(null)
 const loading = ref(false)
 const progressText = ref('')
 const pendingPreview = ref(null)
+// 当前候选链里各轮 AI 成功消息在 messages 中的下标；放弃时统一替换，避免残留“新增 N 个字段”
+const previewMessageIndexes = ref([])
 const applying = ref(false)
 const previewApplication = createPreviewApplication(value => {
   applying.value = value
   emit('designing', loading.value || value)
 })
-const ensureGeneratedForm = createGeneratedForm(addForm)
 const pendingChoices = ref([])
 const previewBaseline = ref(null)
 const messagesContainer = ref(null)
 const requestController = ref(null)
+let activePrompt = ''
 // 统一维护当前表单数据：AI 更新和外部修改都同步到这里
 const currentFormData = ref({})
 const previewCollapsed = ref(false)
+// 流程基本信息预览里分类显示名称而不是编码
+const categoryNameByCode = ref({})
+// AI 变更预览里把审批人用户 ID / 角色编码解析为姓名
+const previewUsers = ref([])
+const previewRoles = ref([])
+
+async function loadPreviewAssignmentOptions() {
+  try {
+    const [userRes, roleRes] = await Promise.all([optionselectUser(), optionselectRole()])
+    previewUsers.value = Array.isArray(userRes?.data) ? userRes.data : []
+    previewRoles.value = Array.isArray(roleRes?.data) ? roleRes.data : []
+  } catch (e) {
+    console.warn('加载审批人选项失败，预览将保留原始编号:', e)
+  }
+}
+
+async function loadCategoryNameMap() {
+  try {
+    const res = await listAllCategory()
+    const rows = res?.data || res?.rows || []
+    const map = {}
+    rows.forEach((item) => {
+      if (item?.code != null) map[String(item.code)] = item.categoryName || String(item.code)
+    })
+    categoryNameByCode.value = map
+  } catch (e) {
+    console.warn('加载流程分类名称失败:', e)
+  }
+}
+
+function formatCategoryValue(value) {
+  if (value === undefined || value === null || value === '') return '未设置'
+  const code = String(value)
+  return categoryNameByCode.value[code] || code
+}
 
 // 监听外部 formData 变化，同步到 currentFormData
 watch(() => props.formData, (newVal) => {
@@ -332,7 +375,10 @@ const flowKey = computed(() => {
   return generation.value > 0 ? `${rawFlowKey.value}#${generation.value}` : rawFlowKey.value
 })
 
-watch(flowKey, () => { discardPreview() }, { flush: 'sync' })
+watch(flowKey, () => {
+  cancelCurrentRequest()
+  discardPreview()
+}, { flush: 'sync' })
 
 /** 读回当前对象的会话代号（没清空过就是 0）。
  *  存的是纯数字字符串，pruneStore 判定不了 savedAt 就会保留它 —— 这是有意的：
@@ -572,6 +618,16 @@ async function restoreSession() {
     try {
       const state = JSON.parse(saved)
       if (Array.isArray(state.messages)) messages.value = state.messages
+      // 兼容旧缓存：把之前冗长的欢迎语替换为当前简洁版本
+      const first = messages.value[0]
+      if (
+        first?.role === 'assistant' &&
+        first.local &&
+        typeof first.content === 'string' &&
+        first.content.includes('试着这样描述')
+      ) {
+        first.content = getWelcomeText()
+      }
     } catch (e) {
       console.error('恢复聊天记录失败:', e)
     }
@@ -587,6 +643,8 @@ onMounted(() => {
   // localStorage 没有过期机制，启动时清掉久未使用的会话与版本
   pruneStore()
   restoreSession()
+  loadCategoryNameMap()
+  loadPreviewAssignmentOptions()
 })
 
 watch(ownerId, () => {
@@ -639,6 +697,15 @@ function cancelCurrentRequest() {
   emit('designing', false)
 }
 
+function stopDesign() {
+  if (!requestController.value) return
+  if (!inputText.value) inputText.value = activePrompt
+  cancelCurrentRequest()
+  messages.value.push({ role: 'assistant', content: '已停止接收本轮结果，可修改需求后重新发送。', local: true })
+  saveSession()
+  scrollToBottom()
+}
+
 async function refreshBaseline() {
   // 每轮发送前从宿主取最新画布/数据：AI 增量必须基于用户当前的最新修改，
   // 而不是打开浮窗那一刻的冻结快照。
@@ -653,104 +720,194 @@ async function refreshBaseline() {
   }
 }
 
-async function handleSend() {
-  if (!inputText.value.trim() || loading.value || applying.value) return
-  discardPreview()
+/** 表单基线结构兜底校验：避免把损坏的 widgetList 送到后端被当作服务故障 */
+function findFormBaselineError(baseline) {
+  if (props.designType !== 'form') return ''
+  const widgetList = baseline?.widgetList
+  if (widgetList !== undefined && widgetList !== null && !Array.isArray(widgetList)) {
+    return '当前表单设计数据格式不正确，请刷新页面后重试，或重新生成一份表单。'
+  }
+  if (typeof baseline?.content === 'string' && baseline.content.trim()) {
+    try {
+      const parsed = JSON.parse(baseline.content)
+      if (parsed && parsed.widgetList != null && !Array.isArray(parsed.widgetList)) {
+        return '当前表单设计数据格式不正确，请刷新页面后重试，或重新生成一份表单。'
+      }
+    } catch {
+      return '当前表单设计数据已损坏，请刷新页面后重试，或重新生成一份表单。'
+    }
+  }
+  return ''
+}
 
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function handleSend(keyEvent) {
+  if (keyEvent?.isComposing || !inputText.value.trim() || loading.value || applying.value) return
+  const previousPreview = pendingPreview.value
   const userInput = inputText.value.trim()
   inputText.value = ''
+  activePrompt = userInput
   pendingChoices.value = []
-
-  // v0 必须在追加本轮输入之前生成，否则快照会带上本轮消息。
-  // 正常已在会话恢复时建好，这里只兜住异步竞态。
-  await ensureBaselineVersion()
-
-  // 停在旧版本时继续生成 = 分叉：截断当前显示范围之后的历史，再追加本轮输入
-  let forkBackendCount = null
-  if (displayLimit.value != null && displayLimit.value < messages.value.length) {
-    const versions = getVersions()
-    forkBackendCount = versions[currentVersionIndex.value]?.backendCount ?? null
-    messages.value = messages.value.slice(0, displayLimit.value)
-  }
-  displayLimit.value = null
-
-  messages.value.push({ role: 'user', content: userInput })
-  scrollToBottom()
-
   loading.value = true
-  progressText.value = ''
+  progressText.value = '正在准备生成'
   emit('designing', true)
   const controller = new AbortController()
   requestController.value = controller
-  let wasAborted = false
 
   try {
-    await refreshBaseline()
-    await designStream(props.designType, {
-      user_input: userInput,
-      current_form_data: currentFormData.value,
-      mode: props.mode,
-      thread_id: flowKey.value,
-      history_count: forkBackendCount
-    }, (event) => {
-      if (requestController.value !== controller) return
-      if (event.type === 'progress') {
-        progressText.value = event.message
-        emit('progress', event.message)
-      } else if (event.type === 'done') {
-        const data = event
-        if (typeof data.message_count === 'number') {
-          lastBackendCount.value = data.message_count
-        }
-        pendingChoices.value = data.status === 'needs_input' && Array.isArray(data.choices)
-          ? data.choices
-          : []
-        // 回退指令：恢复到目标版本（后端判别返回 rollback）
-        if (data.kind === 'rollback') {
-          const target = data.target
-          const index = target === 'start' ? 0 : currentVersionIndex.value - 1
-          if (index >= 0 && index !== currentVersionIndex.value) {
-            jumpToVersion(index)
-            messages.value.push({ role: 'assistant', content: data.message || '已回退到指定版本', local: true })
-          } else {
-            messages.value.push({ role: 'assistant', content: '没有可回退的版本', local: true })
-          }
-          scrollToBottom()
-        } else if (data.status === 'ready' && data.form_data != null) {
-          previewBaseline.value = cloneData(currentFormData.value)
-          pendingPreview.value = data
-          previewCollapsed.value = false
-          emit('preview', data.form_data)
-          markPendingEntities()
-        }
-        if (data.message && data.kind !== 'rollback') {
-          messages.value.push({ role: 'assistant', content: data.message })
-          scrollToBottom()
-        }
-      } else if (event.type === 'error') {
-        messages.value.push({ role: 'assistant', content: event.message || '服务暂时不可用，请稍后重试。', local: true })
-        scrollToBottom()
-      }
-    }, controller.signal)
-  } catch (error) {
-    if (error?.name === 'AbortError') {
-      wasAborted = true
+    await ensureBaselineVersion()
+    if (requestController.value !== controller) return
+    const forkBackendCount = useSelectedHistory()
+    messages.value.push({ role: 'user', content: userInput })
+    scrollToBottom()
+
+    if (!previousPreview) await refreshBaseline()
+    if (requestController.value !== controller) return
+    const baseline = getDesignBaseline(previousPreview)
+    const baselineError = findFormBaselineError(baseline)
+    if (baselineError) {
+      showDesignError(baselineError, userInput)
       return
     }
+    const payload = {
+      user_input: userInput,
+      current_form_data: baseline,
+      mode: props.mode,
+      thread_id: flowKey.value,
+      history_count: forkBackendCount,
+      ...(props.leaveDemo && userInput === FLOW_DEMO_PROMPT ? { leave_demo: true } : {})
+    }
+    // 网络层故障（连接失败 / 读流中断 / 无结束事件）自动重试一次，仍失败再交给用户决定
+    let attempt = 0
+    while (true) {
+      try {
+        await designStream(props.designType, payload, event => {
+          if (requestController.value === controller) handleDesignEvent(event, previousPreview, userInput)
+        }, controller.signal)
+        break
+      } catch (error) {
+        if (requestController.value !== controller || error?.name === 'AbortError') return
+        if (error?.retryable && attempt === 0) {
+          attempt += 1
+          progressText.value = '网络波动，正在自动重试一次…'
+          emit('progress', progressText.value)
+          await wait(1000)
+          if (requestController.value !== controller) return
+          continue
+        }
+        throw error
+      }
+    }
+  } catch (error) {
+    if (requestController.value !== controller || error?.name === 'AbortError') return
     console.error('AI 设计失败:', error)
-    // error.message 已在 sse.js 里收敛成面向用户的文案，不再显示状态码
-    const reason = error instanceof Error && error.message ? error.message : '服务暂时不可用，请稍后重试'
-    messages.value.push({ role: 'assistant', content: `抱歉，${reason}`, local: true })
-    scrollToBottom()
+    showDesignError(error?.message, userInput)
   } finally {
     if (requestController.value === controller) {
       requestController.value = null
       loading.value = false
       progressText.value = ''
       emit('designing', false)
-      if (!wasAborted) saveSession()
+      saveSession()
     }
   }
+}
+
+function useSelectedHistory() {
+  let historyCount = null
+  if (displayLimit.value != null && displayLimit.value < messages.value.length) {
+    historyCount = getVersions()[currentVersionIndex.value]?.backendCount ?? null
+    messages.value = messages.value.slice(0, displayLimit.value)
+  }
+  displayLimit.value = null
+  return historyCount
+}
+
+function getDesignBaseline(preview) {
+  if (!preview) return currentFormData.value
+  const baseline = cloneData(preview.form_data)
+  const dependencies = preview.pending_entities
+  if (dependencies?.forms?.length) baseline.new_forms = dependencies.forms
+  if (dependencies?.category_name) baseline.category_name = dependencies.category_name
+  return baseline
+}
+
+function formatChangeDetailGroups(details) {
+  if (!Array.isArray(details)) return []
+  return details.map((item) => ({
+    action: item?.action || '',
+    label: item?.label || '',
+    rows: formatChangeDetails(item)
+  }))
+}
+
+function handleDesignEvent(event, previousPreview, userInput) {
+  if (event.type === 'progress') {
+    progressText.value = event.message
+    emit('progress', event.message)
+    return
+  }
+  if (event.type === 'error' || (event.type === 'done' && event.status === 'error')) {
+    showDesignError(event.message, userInput)
+    return
+  }
+  if (event.type !== 'done') return
+  if (typeof event.message_count === 'number') lastBackendCount.value = event.message_count
+  pendingChoices.value = event.status === 'needs_input' && Array.isArray(event.choices) ? event.choices : []
+
+  if (event.kind === 'rollback') {
+    discardPreview()
+    const index = event.target === 'start' ? 0 : currentVersionIndex.value - 1
+    if (index >= 0 && index !== currentVersionIndex.value) jumpToVersion(index)
+    ElMessage.info(index >= 0 ? (event.message || '已回退到指定版本') : '没有可回退的版本')
+  } else if (event.status === 'ready' && event.form_data != null) {
+    if (!previousPreview) {
+      previewBaseline.value = cloneData(currentFormData.value)
+      previewMessageIndexes.value = []
+    }
+    pendingPreview.value = { ...event, continued: Boolean(previousPreview) }
+    previewCollapsed.value = false
+    emit('preview', event.form_data)
+    markPendingEntities()
+  }
+  if (event.message && event.kind !== 'rollback') {
+    const assistantMessage = {
+      role: 'assistant',
+      content: resolveAssignmentReferences(event.message, {
+        users: previewUsers.value,
+        roles: previewRoles.value
+      })
+    }
+    if (event.status === 'ready' && event.form_data != null) {
+      if (event.change_details?.length) {
+        assistantMessage.changeDetails = formatChangeDetailGroups(event.change_details)
+      }
+      previewMessageIndexes.value.push(messages.value.length)
+    }
+    messages.value.push(assistantMessage)
+  }
+  scrollToBottom()
+}
+
+function showDesignError(message, userInput) {
+  messages.value.push({
+    role: 'assistant',
+    content: `${message || 'AI 服务暂时不可用，请稍后重试。'}\n\n可修改需求后重新发送，或点击下方「重试」原样再发一次。`,
+    local: true,
+    retryPrompt: userInput || '',
+    actionLabel: userInput ? '重试' : ''
+  })
+  scrollToBottom()
+}
+
+/** 失败消息上的显式操作：重试（原样再发） */
+function handleMessageAction(msg) {
+  if (loading.value || applying.value || !msg?.retryPrompt) return
+  inputText.value = msg.retryPrompt
+  handleSend()
 }
 
 function scrollToBottom() {
@@ -764,25 +921,42 @@ function scrollToBottom() {
 onBeforeUnmount(() => {
   cancelCurrentRequest()
   previewApplication.cancel()
+  if (pendingPreview.value) {
+    markPreviewResultsDiscarded()
+    pendingPreview.value = null
+    previewBaseline.value = null
+    saveSession()
+  }
 })
 
-/** 依赖实体提示行：区分「将创建」与「使用已有」，更新场景不再被说成新建 */
+/** 依赖实体提示行：区分「将创建」与「使用已有」；体验模式不承诺保存 */
 const pendingNotices = computed(() => {
   const pending = pendingPreview.value?.pending_entities
   if (!pending) return []
+  const demo = Boolean(props.sessionId)
   const notices = []
   for (const form of pending.forms || []) {
     const fieldCount = form.widgetList?.length || 0
-    notices.push(
-      `将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
-    )
+    if (demo) {
+      notices.push(
+        `应用后将在画布中预览表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点；体验模式不会保存到系统`
+      )
+    } else {
+      notices.push(
+        `保存模型时将创建表单「${form.form_name}」（${fieldCount} 个字段），并绑定到 ${form.node_ids.length} 个节点`
+      )
+    }
   }
   if (pending.category_checked) {
-    notices.push(
-      pending.category_exists
-        ? `将归入已有流程分类「${pending.category_name}」`
-        : `将一并创建流程分类「${pending.category_name}」`
-    )
+    if (demo && !pending.category_exists) {
+      notices.push(`应用后将在画布中预览流程分类「${pending.category_name}」；体验模式不会保存到系统`)
+    } else {
+      notices.push(
+        pending.category_exists
+          ? `将归入已有流程分类「${pending.category_name}」`
+          : `保存模型时将创建流程分类「${pending.category_name}」`
+      )
+    }
   }
   return notices
 })
@@ -804,12 +978,19 @@ const previewChanges = computed(() => {
           ['flow_key', 'modelKey', '流程标识']
         ]
       : []
-  return fields.map(([key, oldKey, label]) => ({
-    key,
-    label,
-    before: formatPreviewValue(previewBaseline.value?.[oldKey] ?? previewBaseline.value?.[key]),
-    after: formatPreviewValue(pendingPreview.value.form_data?.[key])
-  })).filter((field) => field.before !== field.after)
+  return fields.map(([key, oldKey, label]) => {
+    const beforeRaw = previewBaseline.value?.[oldKey] ?? previewBaseline.value?.[key]
+    const afterRaw = pendingPreview.value.form_data?.[key]
+    const format = key === 'code' && props.designType === 'flow'
+      ? formatCategoryValue
+      : formatPreviewValue
+    return {
+      key,
+      label,
+      before: format(beforeRaw),
+      after: format(afterRaw)
+    }
+  }).filter((field) => field.before !== field.after)
 })
 
 function formatPreviewValue(value) {
@@ -823,12 +1004,15 @@ function formatChangeDetails(item) {
     .filter(Boolean)
   return details.map((detail) => {
     const separatorIndex = detail.indexOf(' · ')
-    return separatorIndex === -1
-      ? { title: '', changes: detail }
-      : {
-          title: detail.slice(0, separatorIndex),
-          changes: detail.slice(separatorIndex + 3)
-        }
+    const title = separatorIndex === -1 ? '' : detail.slice(0, separatorIndex)
+    const changes = separatorIndex === -1 ? detail : detail.slice(separatorIndex + 3)
+    return {
+      title,
+      changes: resolveAssignmentReferences(changes, {
+        users: previewUsers.value,
+        roles: previewRoles.value
+      })
+    }
   })
 }
 
@@ -854,39 +1038,6 @@ async function findCategoryByName(categoryName) {
   return rows.find((item) => item.categoryName === categoryName) || null
 }
 
-function bindFormKeyInBpmnXml(xml, nodeIds, formKey) {
-  if (!xml || !nodeIds?.length) return xml
-  try {
-    const document = new DOMParser().parseFromString(xml, 'application/xml')
-    if (document.querySelector('parsererror')) return xml
-    const targets = new Set(nodeIds.map(String))
-    for (const element of Array.from(document.getElementsByTagName('*'))) {
-      if (targets.has(element.getAttribute('id'))) {
-        element.setAttributeNS('http://flowable.org/bpmn', 'flowable:formKey', formKey)
-      }
-    }
-    return new XMLSerializer().serializeToString(document)
-  } catch {
-    return xml
-  }
-}
-
-/** 按名称取分类，不存在则创建（幂等）。
- *  新增接口不回实体，所以直接沿用提交时的 code —— 不能读响应的 code（那是状态码 200）。 */
-async function ensureCategory(categoryName, code) {
-  const existing = await findCategoryByName(categoryName)
-  if (existing) return existing
-  const created = await addCategory({
-    categoryName,
-    code,
-    remark: 'AI 流程设计自动创建'
-  })
-  if (created?.code !== 200) {
-    throw new Error(created?.msg || `分类「${categoryName}」创建失败`)
-  }
-  return { categoryName, code }
-}
-
 /** 分类可按名称复用；表单草案始终保留模型明确的新建意图。 */
 async function markPendingEntities() {
   const preview = pendingPreview.value
@@ -905,27 +1056,25 @@ async function markPendingEntities() {
   }
 }
 
-/** 应用变更前先把缺失的依赖实体建出来，并把引用写回 form_data。
- *  后端对业务库只读，实体创建统一在这里（用户点「应用变更」）完成。 */
-async function materializePendingEntities(formData, pending, isCurrent) {
-  const result = cloneData(formData)
-  for (const draft of pending?.forms || []) {
-    if (!isCurrent()) return null
-    const form = await ensureGeneratedForm(draft)
-    if (!isCurrent()) return null
-    const realKey = `key_${form.formId}`
-    const targets = new Set((draft.node_ids || []).map(String))
-    for (const node of result.nodes || []) {
-      if (targets.has(String(node.id))) node.form_key = realKey
-    }
-    result.bpmn_xml = bindFormKeyInBpmnXml(result.bpmn_xml, draft.node_ids, realKey)
+function stageDependencies(formData, pending) {
+  const result = cloneData(formData);
+  const previous = currentFormData.value.aiDependencies || {};
+  const newForms = (pending?.forms || []).map(form => ({
+    name: form.form_name,
+    content: JSON.stringify({ widgetList: form.widgetList, formConfig: form.formConfig }),
+    nodeIds: form.node_ids.map(String)
+  }));
+  const rebound = new Set(newForms.flatMap(form => form.nodeIds));
+  const retained = (previous.forms || []).map(form => ({
+    ...form,
+    nodeIds: form.nodeIds.filter(id => !rebound.has(id))
+  })).filter(form => form.nodeIds.length);
+  const categoryName = pending?.category_name || previous.categoryName;
+  const categoryCode = pending?.category_name ? result.code : previous.categoryCode;
+  if (newForms.length || retained.length || categoryName) {
+    result.aiDependencies = { forms: [...retained, ...newForms], categoryName, categoryCode };
   }
-  if (pending?.category_name) {
-    if (!isCurrent()) return null
-    const category = await ensureCategory(pending.category_name, result.code)
-    if (category?.code) result.code = category.code
-  }
-  return result
+  return result;
 }
 
 /** 比较流程业务结构，忽略 XML 格式化和画布布局变化，避免点击/拖动画布误触发确认。 */
@@ -958,7 +1107,7 @@ function normalizeBpmnXml(xml) {
 async function applyPreview() {
   const preview = pendingPreview.value
   if (!preview || applying.value || loading.value) return
-  const backendCount = lastBackendCount.value
+  const backendCount = preview.message_count ?? lastBackendCount.value
   const threadId = flowKey.value
   try {
     await previewApplication.run(async isCurrent => {
@@ -978,11 +1127,12 @@ async function applyPreview() {
         }
       }
       if (!isCurrent() || pendingPreview.value !== preview) return
-      return materializePendingEntities(preview.form_data, preview.pending_entities, isCurrent)
+      return stageDependencies(preview.form_data, preview.pending_entities)
     }, formData => {
       if (!formData || pendingPreview.value !== preview) return
       currentFormData.value = cloneData(formData)
       emit('fill', formData)
+      lastBackendCount.value = backendCount
       saveVersion(formData)
       if (backendCount != null) {
         rollbackDesignState(props.designType, {
@@ -993,18 +1143,48 @@ async function applyPreview() {
       }
       pendingPreview.value = null
       previewBaseline.value = null
+      previewMessageIndexes.value = []
       previewCollapsed.value = false
-      emit('update:modelValue', false)
     })
   } catch (e) {
-    console.error('创建依赖实体失败:', e)
-    ElMessage.error('创建表单/分类失败，请稍后重试')
+    console.error('应用 AI 设计失败:', e)
+    ElMessage.error('应用 AI 设计失败，请稍后重试')
   }
+}
+
+function markPreviewResultsDiscarded() {
+  const indexes = previewMessageIndexes.value.filter(
+    index =>
+      index >= 0 &&
+      index < messages.value.length &&
+      messages.value[index]?.role === 'assistant'
+  )
+  if (indexes.length) {
+    const keep = indexes[indexes.length - 1]
+    messages.value[keep] = {
+      role: 'assistant',
+      content: `已放弃本次${designLabel.value}变更，当前设计保持不变。可继续输入新的需求。`,
+      local: true,
+      discarded: true
+    }
+    for (let i = indexes.length - 2; i >= 0; i -= 1) {
+      messages.value.splice(indexes[i], 1)
+    }
+  }
+  previewMessageIndexes.value = []
+}
+
+function handleDiscardPreview() {
+  if (!pendingPreview.value) return
+  discardPreview()
+  saveSession()
+  scrollToBottom()
 }
 
 function discardPreview() {
   previewApplication.cancel()
   if (!pendingPreview.value) return
+  markPreviewResultsDiscarded()
   if (previewBaseline.value) currentFormData.value = cloneData(previewBaseline.value)
   pendingPreview.value = null
   previewBaseline.value = null
@@ -1051,9 +1231,9 @@ function clearMessages() {
 async function confirmClearChat() {
   try {
     await ElMessageBox.confirm(
-      `将放弃本次${designLabel.value}：聊天记录与版本历史都会重置，当前设计不会被保存。`,
-      `放弃本次${designLabel.value}`,
-      { type: 'warning', confirmButtonText: '确认放弃', cancelButtonText: '继续编辑', zIndex: 10000 }
+      `将清空本次${designLabel.value}的聊天记录与版本历史；当前画布中的设计保持不变，但不会自动保存到服务器。`,
+      `清空${designLabel.value}对话`,
+      { type: 'warning', confirmButtonText: '确认清空', cancelButtonText: '继续编辑', zIndex: 10000 }
     )
   } catch (e) {
     return
