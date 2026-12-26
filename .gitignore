@@ -60,3 +60,6 @@ htmlcov/
 
 # 私人文档（不上传）
 private/
+
+# 页面级测试失败截图
+flowmind-ai-flow/ai-service/tests/e2e/artifacts/
